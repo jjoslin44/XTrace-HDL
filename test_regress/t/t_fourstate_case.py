@@ -11,8 +11,8 @@ import vltest_bootstrap
 test.scenarios('vlt')
 
 test.compile(verilator_flags2=[
-    '--binary', '--fourstate', '-Wno-FUTURE', '-Wno-CASEOVERLAP', '-Wno-CASEWITHX',
-    '--x-initial', 'unique'
+    '--binary', '--fourstate', '-Wno-FUTURE', '-Wno-CASEOVERLAP', '-Wno-CASEWITHX', '--x-initial',
+    'unique'
 ])
 
 test.execute(check_finished=True)

@@ -38,12 +38,12 @@ two-state: the code generator, the scheduler and the optimizations need no chang
 ## Milestones
 
 1. **Core lowering** (above), checked by self-checking tests with `$isunknown` and `===`.
-2. **Waveforms.** VCD and FST show `x` from the masks.
-3. **Printing.** `$display` `%b`/`%h`/`%o` print `x`; `%d` prints `x` for an unknown value.
-4. **Coverage of the language.** Unpacked arrays and memories, structs, function and task
+1. **Waveforms.** VCD and FST show `x` from the masks.
+1. **Printing.** `$display` `%b`/`%h`/`%o` print `x`; `%d` prints `x` for an unknown value.
+1. **Coverage of the language.** Unpacked arrays and memories, structs, function and task
    arguments and locals, interfaces, hierarchical references, `casex`/`casez`/`==?`/`inside`,
    edges involving X (`0 -> x` is a posedge), Z as a distinct value (from `V3Tristate`).
-5. **Performance.** Skip masks of signals proven known; simplify mask logic.
+1. **Performance.** Skip masks of signals proven known; simplify mask logic.
 
 ## Limits
 

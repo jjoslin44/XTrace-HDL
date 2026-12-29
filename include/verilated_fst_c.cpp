@@ -417,8 +417,9 @@ void VerilatedFstBuffer::emitXData(uint32_t code, const EData* valp, const EData
     m_xdigits.resize(bits);
     for (int i = 0; i < bits; ++i) {
         const EData bit = EData{1} << VL_BITBIT_E(i);
-        m_xdigits[bits - 1 - i]
-            = (xp[VL_BITWORD_E(i)] & bit) ? 'x' : (valp[VL_BITWORD_E(i)] & bit) ? '1' : '0';
+        m_xdigits[bits - 1 - i] = (xp[VL_BITWORD_E(i)] & bit)     ? 'x'
+                                  : (valp[VL_BITWORD_E(i)] & bit) ? '1'
+                                                                  : '0';
     }
     m_fst->emitValueChange(m_symbolp[code], m_xdigits.c_str());
 }

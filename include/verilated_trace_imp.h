@@ -510,7 +510,7 @@ void VerilatedTraceBuffer<VL_BUF_T>::fullWData(uint32_t code, WDataInP newval, i
 
 template <>
 void VerilatedTraceBuffer<VL_BUF_T>::fullXData(uint32_t code, const EData* valp, const EData* xp,
-                                              int bits) {
+                                               int bits) {
     const int words = VL_WORDS_I(bits);
     uint32_t* const oldp = m_sigs_oldvalp + code;
     for (int i = 0; i < words; ++i) {
@@ -762,8 +762,12 @@ void VerilatedTrace<VL_SUB_T, VL_BUF_T>::dumpGroupDispatch(Buffer* bufp, const G
         dumpGroupWholes<T_Full, StorageKind::WDATA>(bufp, group, wideSlicep);
         dumpGroupSlices<T_Full, StorageKind::WDATA>(bufp, group, wideSlicep);
         break;
-    case StorageKind::DOUBLE: dumpGroupWholes<T_Full, StorageKind::DOUBLE>(bufp, group, wideSlicep); break;
-    case StorageKind::EVENT: dumpGroupWholes<T_Full, StorageKind::EVENT>(bufp, group, wideSlicep); break;
+    case StorageKind::DOUBLE:
+        dumpGroupWholes<T_Full, StorageKind::DOUBLE>(bufp, group, wideSlicep);
+        break;
+    case StorageKind::EVENT:
+        dumpGroupWholes<T_Full, StorageKind::EVENT>(bufp, group, wideSlicep);
+        break;
     }
 }
 

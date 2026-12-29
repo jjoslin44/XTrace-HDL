@@ -130,7 +130,8 @@ public:
         if (AstUnpackArrayDType* const arrayp = VN_CAST(dtp, UnpackArrayDType)) {
             return new AstConsArray{fl, arrayp, newFilled(fl, arrayp->subDTypep(), allOnes)};
         }
-        return allOnes ? static_cast<AstNodeExpr*>(ones(fl, dtp->width())) : zeros(fl, dtp->width());
+        return allOnes ? static_cast<AstNodeExpr*>(ones(fl, dtp->width()))
+                       : zeros(fl, dtp->width());
     }
     static AstNodeExpr* orM(AstNodeExpr* ap, AstNodeExpr* bp) {
         if (!ap) return bp;
@@ -215,8 +216,10 @@ public:
             AstNodeExpr* const xap = shared(xOf(np->lhsp()));
             AstNodeExpr* const xbp = shared(xOf(np->rhsp()));
             if (!xap && !xbp) return nullptr;
-            AstNodeExpr* const ap = orM(clone(np->lhsp()), xap ? xap->cloneTreePure(false) : nullptr);
-            AstNodeExpr* const bp = orM(clone(np->rhsp()), xbp ? xbp->cloneTreePure(false) : nullptr);
+            AstNodeExpr* const ap
+                = orM(clone(np->lhsp()), xap ? xap->cloneTreePure(false) : nullptr);
+            AstNodeExpr* const bp
+                = orM(clone(np->rhsp()), xbp ? xbp->cloneTreePure(false) : nullptr);
             return new AstAnd{fl, new AstAnd{fl, orM(xap, xbp), ap}, bp};
         }
         if (const AstOr* const np = VN_CAST(nodep, Or)) {
@@ -240,9 +243,8 @@ public:
             AstNodeExpr* const xap = shared(xOf(np->lhsp()));
             AstNodeExpr* const xbp = shared(xOf(np->rhsp()));
             if (!xap && !xbp) return nullptr;
-            AstNodeExpr* const anyp
-                = anyX(orM(xap ? xap->cloneTreePure(false) : nullptr,
-                           xbp ? xbp->cloneTreePure(false) : nullptr));
+            AstNodeExpr* const anyp = anyX(orM(xap ? xap->cloneTreePure(false) : nullptr,
+                                               xbp ? xbp->cloneTreePure(false) : nullptr));
             AstNodeExpr* diffp = new AstXor{fl, clone(np->lhsp()), clone(np->rhsp())};
             if (xap) diffp = new AstAnd{fl, diffp, new AstNot{fl, xap}};
             if (xbp) diffp = new AstAnd{fl, diffp, new AstNot{fl, xbp}};
@@ -285,7 +287,8 @@ public:
                 if (isAnd) {  // Known false: no known 1 and no X
                     AstNodeExpr* const nonzerop = knownTrue(sidep, xc);
                     AstNodeExpr* const somexp = xp ? anyX(xp->cloneTreePure(false)) : nullptr;
-                    return new AstLogNot{fl, somexp ? new AstLogOr{fl, nonzerop, somexp} : nonzerop};
+                    return new AstLogNot{fl,
+                                         somexp ? new AstLogOr{fl, nonzerop, somexp} : nonzerop};
                 }
                 return knownTrue(sidep, xc);
             };
@@ -334,9 +337,10 @@ public:
             if (np->fromp()->dtypep()->isFourstate()) {
                 const AstConst* const constp = VN_CAST(lsbp, Const);
                 const uint64_t maxLsb
-                    = constp ? (constp->num().mostSetBitP1() <= 62 ? constp->num().toUQuad() : ~0ULL >> 1)
-                    : lsbp->width() >= 63 ? ~0ULL >> 1
-                                          : (1ULL << lsbp->width()) - 1;
+                    = constp ? (constp->num().mostSetBitP1() <= 62 ? constp->num().toUQuad()
+                                                                   : ~0ULL >> 1)
+                      : lsbp->width() >= 63 ? ~0ULL >> 1
+                                            : (1ULL << lsbp->width()) - 1;
                 if (maxLsb + selWidth > static_cast<uint64_t>(fromWidth)) {
                     const int cw = std::max(32, lsbp->width());
                     const auto lsb = [&]() -> AstNodeExpr* {
@@ -346,10 +350,9 @@ public:
                     const auto num = [&](uint32_t value) {
                         return new AstConst{fl, V3Number{fl, cw, value}};
                     };
-                    AstNodeExpr* const shiftp
-                        = new AstShiftL{fl, ones(fl, width),
-                                        new AstSub{fl, num(static_cast<uint32_t>(fromWidth)), lsb()},
-                                        width};
+                    AstNodeExpr* const shiftp = new AstShiftL{
+                        fl, ones(fl, width),
+                        new AstSub{fl, num(static_cast<uint32_t>(fromWidth)), lsb()}, width};
                     outp = orM(outp, new AstCond{fl,
                                                  new AstGte{fl, lsb(),
                                                             num(static_cast<uint32_t>(fromWidth))},
@@ -420,10 +423,10 @@ public:
         if (VN_IS(nodep, Add) || VN_IS(nodep, Sub) || VN_IS(nodep, Mul) || VN_IS(nodep, MulS)
             || VN_IS(nodep, Div) || VN_IS(nodep, DivS) || VN_IS(nodep, ModDiv)
             || VN_IS(nodep, ModDivS) || VN_IS(nodep, Pow) || VN_IS(nodep, PowSS)
-            || VN_IS(nodep, PowSU) || VN_IS(nodep, PowUS) || VN_IS(nodep, Lt)
-            || VN_IS(nodep, LtS) || VN_IS(nodep, Lte) || VN_IS(nodep, LteS) || VN_IS(nodep, Gt)
-            || VN_IS(nodep, GtS) || VN_IS(nodep, Gte) || VN_IS(nodep, GteS)
-            || VN_IS(nodep, LogEq) || VN_IS(nodep, LogIf)) {
+            || VN_IS(nodep, PowSU) || VN_IS(nodep, PowUS) || VN_IS(nodep, Lt) || VN_IS(nodep, LtS)
+            || VN_IS(nodep, Lte) || VN_IS(nodep, LteS) || VN_IS(nodep, Gt) || VN_IS(nodep, GtS)
+            || VN_IS(nodep, Gte) || VN_IS(nodep, GteS) || VN_IS(nodep, LogEq)
+            || VN_IS(nodep, LogIf)) {
             const AstNodeBiop* const np = VN_AS(nodep, NodeBiop);
             return spread(fl, anyX2(xOf(np->lhsp()), xOf(np->rhsp())), width);
         }
@@ -463,9 +466,9 @@ class FourStateTaskScanVisitor final : public VNVisitorConst {
     bool m_inSens = false;  // In a sensitivity list, where calls must stay pure
 
     static bool eligible(const AstNodeFTask* taskp) {
-        if (taskp->dpiImport() || taskp->dpiExport() || taskp->classMethod()
-            || taskp->isVirtual() || taskp->pureVirtual() || taskp->isConstructor()
-            || taskp->taskPublic() || taskp->isExternProto() || taskp->prototype()) {
+        if (taskp->dpiImport() || taskp->dpiExport() || taskp->classMethod() || taskp->isVirtual()
+            || taskp->pureVirtual() || taskp->isConstructor() || taskp->taskPublic()
+            || taskp->isExternProto() || taskp->prototype()) {
             return false;
         }
         bool any = false;
@@ -527,9 +530,8 @@ public:
     AstNodeExpr* hoist(AstNodeExpr* maskp) {
         if (!m_modp || (!m_stmtp && !m_continuous)) return nullptr;
         FileLine* const fl = maskp->fileline();
-        AstVar* const varp
-            = new AstVar{fl, m_ftaskp ? VVarType::VAR : VVarType::MODULETEMP, m_names.get(""),
-                         VFlagBitPacked{}, maskp->width()};
+        AstVar* const varp = new AstVar{fl, m_ftaskp ? VVarType::VAR : VVarType::MODULETEMP,
+                                        m_names.get(""), VFlagBitPacked{}, maskp->width()};
         if (m_ftaskp) {
             varp->funcLocal(true);
             varp->lifetime(m_ftaskp->lifetime());
@@ -873,7 +875,8 @@ class FourStateVisitor final : public VNVisitor {
     static bool targetsMasked(AstNodeExpr* lhsp) {
         bool found = false;
         lhsp->foreach([&](const AstNodeVarRef* refp) {
-            if (refp->access().isWriteOrRW() && refp->varp() && MaskBuilder::maskVar(refp->varp())) {
+            if (refp->access().isWriteOrRW() && refp->varp()
+                && MaskBuilder::maskVar(refp->varp())) {
                 found = true;
             }
         });
@@ -989,8 +992,8 @@ class FourStateVisitor final : public VNVisitor {
         AstNodeExpr* matchp = new AstEq{fl, cared(diffp), MaskBuilder::zeros(fl, width)};
         if (!casep->casex() && (exprXp || itemXp)) {
             AstNodeExpr* const xdiffp = new AstXor{fl, cloneOr0(exprXp), cloneOr0(itemXp)};
-            matchp = new AstLogAnd{
-                fl, matchp, new AstEq{fl, cared(xdiffp), MaskBuilder::zeros(fl, width)}};
+            matchp = new AstLogAnd{fl, matchp,
+                                   new AstEq{fl, cared(xdiffp), MaskBuilder::zeros(fl, width)}};
         }
         if (itemXp) VL_DO_DANGLING(itemXp->deleteTree(), itemXp);
         if (ignorep) VL_DO_DANGLING(ignorep->deleteTree(), ignorep);
@@ -1123,7 +1126,8 @@ class FourStateVisitor final : public VNVisitor {
             AstCaseItem* const itemp = *it;
             AstNodeExpr* condp = nullptr;
             for (const AstNode* cp = itemp->condsp(); cp; cp = cp->nextp()) {
-                AstNodeExpr* const matchp = newCaseMatch(nodep, exprp, exprXp, VN_AS(cp, NodeExpr));
+                AstNodeExpr* const matchp
+                    = newCaseMatch(nodep, exprp, exprXp, VN_AS(cp, NodeExpr));
                 condp = condp ? new AstLogOr{itemp->fileline(), condp, matchp} : matchp;
             }
             AstNodeStmt* const thensp
@@ -1149,16 +1153,18 @@ class FourStateVisitor final : public VNVisitor {
         AstVar* const maskp = refp ? MaskBuilder::maskVar(refp->varp()) : nullptr;
         if (!maskp) return;
         FileLine* const fl = nodep->fileline();
-        const auto maskRefp = [&]() { return MaskBuilder::newMaskRef(refp, maskp, VAccess::READ); };
+        const auto maskRefp
+            = [&]() { return MaskBuilder::newMaskRef(refp, maskp, VAccess::READ); };
         AstSenItem* newp;
-        if (nodep->edgeType() == VEdgeType::ET_CHANGED || nodep->edgeType() == VEdgeType::ET_HYBRID) {
+        if (nodep->edgeType() == VEdgeType::ET_CHANGED
+            || nodep->edgeType() == VEdgeType::ET_HYBRID) {
             newp = new AstSenItem{fl, nodep->edgeType(), maskRefp()};
         } else if (nodep->edgeType().anEdge()) {
             AstNodeExpr* const valp = nodep->sensp()->unlinkFrBack();
             nodep->sensp(new AstOr{fl, valp, maskRefp()});
-            newp = new AstSenItem{fl, nodep->edgeType(),
-                                  new AstAnd{fl, valp->cloneTreePure(false),
-                                             new AstNot{fl, maskRefp()}}};
+            newp = new AstSenItem{
+                fl, nodep->edgeType(),
+                new AstAnd{fl, valp->cloneTreePure(false), new AstNot{fl, maskRefp()}}};
         } else {
             return;
         }
@@ -1177,12 +1183,13 @@ class FourStateVisitor final : public VNVisitor {
         if (!xp) return nullptr;
         FileLine* const fl = argp->fileline();
         const int width = argp->width();
-        const auto strp = [fl](const string& text) { return new AstConst{fl, AstConst::String{}, text}; };
+        const auto strp
+            = [fl](const string& text) { return new AstConst{fl, AstConst::String{}, text}; };
         AstNodeExpr* digitsp = nullptr;
         int ndigits = 1;
         if (fmt == 'd') {
-            AstNodeExpr* const allp
-                = width == 1 ? xp->cloneTreePure(false) : new AstRedAnd{fl, xp->cloneTreePure(false)};
+            AstNodeExpr* const allp = width == 1 ? xp->cloneTreePure(false)
+                                                 : new AstRedAnd{fl, xp->cloneTreePure(false)};
             digitsp = new AstCond{fl, allp, strp("x"), strp("X")};
         } else if (m_hoister.m_modp && m_hoister.m_stmtp) {
             // The digits from the runtime, of the value and mask in temporaries, so the call
@@ -1199,10 +1206,10 @@ class FourStateVisitor final : public VNVisitor {
             };
             AstNodeExpr* const valRefp = operand(MaskBuilder::clone(argp));
             AstNodeExpr* const maskRefp = operand(xp->cloneTreePure(false));
-            AstCExpr* const callp = new AstCExpr{
-                fl, AstCExpr::Pure{},
-                std::string{width > 64 ? "VL_XDIGITS_W(" : "VL_XDIGITS_Q("} + cvtToStr(width)
-                    + ", '" + (fmt == 'x' ? 'h' : fmt) + "', "};
+            AstCExpr* const callp
+                = new AstCExpr{fl, AstCExpr::Pure{},
+                               std::string{width > 64 ? "VL_XDIGITS_W(" : "VL_XDIGITS_Q("}
+                                   + cvtToStr(width) + ", '" + (fmt == 'x' ? 'h' : fmt) + "', "};
             callp->add(valRefp);
             callp->add(", ");
             callp->add(maskRefp);
@@ -1245,7 +1252,8 @@ class FourStateVisitor final : public VNVisitor {
             V3Number allOnes{fl, width, 0};
             allOnes.setMask(width);
             const int field = static_cast<int>(allOnes.displayed(fl, directive).length());
-            if (field > ndigits) digitsp = new AstConcatN{fl, strp(std::string(field - ndigits, ' ')), digitsp};
+            if (field > ndigits)
+                digitsp = new AstConcatN{fl, strp(std::string(field - ndigits, ' ')), digitsp};
         }
         AstNodeExpr* const knownp = new AstSFormatF{fl, directive, true, MaskBuilder::clone(argp)};
         knownp->user2(true);
@@ -1367,10 +1375,9 @@ class FourStateVisitor final : public VNVisitor {
         AstVar* const maskp = MaskBuilder::maskVar(nodep->varp());
         if (!maskp) return;
         FileLine* const fl = nodep->fileline();
-        AstRtmdVar* const newp
-            = new AstRtmdVar{fl, nodep->name() + MASK_SUFFIX, nodep->typeDescp(),
-                             VN_AS(MaskBuilder::newMaskRef(nodep->refp(), maskp, VAccess::READ),
-                                   VarRef)};
+        AstRtmdVar* const newp = new AstRtmdVar{
+            fl, nodep->name() + MASK_SUFFIX, nodep->typeDescp(),
+            VN_AS(MaskBuilder::newMaskRef(nodep->refp(), maskp, VAccess::READ), VarRef)};
         newp->traced(nodep->traced());
         newp->xmask(true);
         nodep->addNextHere(newp);
@@ -1463,8 +1470,8 @@ public:
         });
         netlistp->foreach([&](const AstClass* classp) {
             classp->foreach([&](const AstNodeVarRef* refp) {
-                if (refp->varp() && refp->access().isWriteOrRW()
-                    && !refp->varp()->isClassMember() && !refp->varp()->isFuncLocal()) {
+                if (refp->varp() && refp->access().isWriteOrRW() && !refp->varp()->isClassMember()
+                    && !refp->varp()->isFuncLocal()) {
                     m_unmaskable.insert(refp->varp());
                 }
             });
@@ -1476,8 +1483,8 @@ public:
         // Tasks and functions: connections of their calls first, as their arguments change
         netlistp->foreach([&](AstNodeFTaskRef* refp) {
             if (refp->taskp() && m_maskedTasks.count(refp->taskp())) {
-                m_connects.emplace(refp,
-                                   V3Task::taskConnects(refp, refp->taskp()->declsp(), nullptr, false));
+                m_connects.emplace(
+                    refp, V3Task::taskConnects(refp, refp->taskp()->declsp(), nullptr, false));
             }
         });
         for (const AstNodeFTask* const taskp : m_maskedTasks) {

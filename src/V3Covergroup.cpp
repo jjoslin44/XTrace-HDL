@@ -2516,10 +2516,9 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         // verbatim, so obfuscate them like line/toggle points (per-word hierarchy, whole-
         // unit page).  No-ops when --protect-ids is off.
         const bool prot = v3Global.opt.protectIds();
-        const std::string hier
-            = VIdProtect::protectWordsIf(
-                m_covergroupName + "." + VString::replaceSubstr(coverpointp->name(), "__DOT__", "."),
-                prot);  // An implicit coverpoint of a dotted cross item reads as the item
+        const std::string hier = VIdProtect::protectWordsIf(
+            m_covergroupName + "." + VString::replaceSubstr(coverpointp->name(), "__DOT__", "."),
+            prot);  // An implicit coverpoint of a dotted cross item reads as the item
         m_constructorp->addStmtsp(
             itemCall(fl, cpVarp, VCMethod::COVERGROUP_INIT,
                      {ctext(fl, quoted(hier)), cnum(fl, static_cast<uint32_t>(atLeastValue)),
@@ -2813,8 +2812,9 @@ class FunctionalCoverageVisitor final : public VNVisitor {
             }
             // A goto repetition waits through other values for each of its own
             const auto value = [&]() { return nfa.atom(itemp, false); };
-            const auto gotoOne
-                = [&]() { return nfa.cat(nfa.star(nfa.atom(itemp, true)), nfa.atom(itemp, false)); };
+            const auto gotoOne = [&]() {
+                return nfa.cat(nfa.star(nfa.atom(itemp, true)), nfa.atom(itemp, false));
+            };
             TransFrag frag;
             if (itemp->repType() == VTransRepType::CONSEC) {
                 frag = nfa.repeat(value, min, max, unbounded);
@@ -2873,12 +2873,12 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         addSampleStmt(new AstAssign{fl, new AstVarRef{fl, stateVarp, VAccess::WRITE}, nextp});
         V3Number lastMask{binp, width, 0};
         for (const int l : seq.last) lastMask.setBit(l, 1);
-        addSampleStmt(new AstIf{
-            fl,
-            new AstRedOr{fl, new AstAnd{fl, new AstVarRef{fl, stateVarp, VAccess::READ},
-                                        new AstConst{fl, lastMask}}},
-            new AstAssign{fl, new AstVarRef{fl, hitVarp, VAccess::WRITE},
-                          new AstConst{fl, AstConst::BitTrue{}}}});
+        addSampleStmt(
+            new AstIf{fl,
+                      new AstRedOr{fl, new AstAnd{fl, new AstVarRef{fl, stateVarp, VAccess::READ},
+                                                  new AstConst{fl, lastMask}}},
+                      new AstAssign{fl, new AstVarRef{fl, hitVarp, VAccess::WRITE},
+                                    new AstConst{fl, AstConst::BitTrue{}}}});
     }
 
     // Generate the matching of one sequence of a transition bin (see generateTransitionBin),
@@ -3803,13 +3803,11 @@ class FunctionalCoverageVisitor final : public VNVisitor {
             = new AstVar{fl, VVarType::BLOCKTEMP, prefix + "_i", callp->findUInt32DType()};
         indexVarp->funcLocal(true);
         m_constructorp->addDeclsp(indexVarp);
-        m_constructorp->addStmtsp(new AstAssign{
-            fl, new AstVarRef{fl, queueVarp, VAccess::WRITE}, callp->unlinkFrBack()});
+        m_constructorp->addStmtsp(new AstAssign{fl, new AstVarRef{fl, queueVarp, VAccess::WRITE},
+                                                callp->unlinkFrBack()});
+        m_constructorp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_NONE)->makeStmt());
         m_constructorp->addStmtsp(
-            itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_NONE)->makeStmt());
-        m_constructorp->addStmtsp(
-            new AstAssign{fl, new AstVarRef{fl, indexVarp, VAccess::WRITE},
-                          cnum(fl, 0)});
+            new AstAssign{fl, new AstVarRef{fl, indexVarp, VAccess::WRITE}, cnum(fl, 0)});
         AstLoop* const loopp = new AstLoop{fl};
         AstCMethodHard* const sizep = new AstCMethodHard{
             fl, new AstVarRef{fl, queueVarp, VAccess::READ}, VCMethod::DYN_SIZE};
@@ -3839,8 +3837,8 @@ class FunctionalCoverageVisitor final : public VNVisitor {
             loopp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_AND)->makeStmt());
         }
         loopp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_OR)->makeStmt());
-        AstAdd* const incp = new AstAdd{fl, new AstVarRef{fl, indexVarp, VAccess::READ},
-                                        cnum(fl, 1)};
+        AstAdd* const incp
+            = new AstAdd{fl, new AstVarRef{fl, indexVarp, VAccess::READ}, cnum(fl, 1)};
         incp->dtypeFrom(indexVarp);
         loopp->addStmtsp(new AstAssign{fl, new AstVarRef{fl, indexVarp, VAccess::WRITE}, incp});
         m_constructorp->addStmtsp(loopp);

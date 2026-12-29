@@ -1066,8 +1066,9 @@ void V3Options::notify() VL_MT_DISABLED {
     }
 
     if (fourstate()) {
-        cmdfl->v3warn(FUTURE, "--fourstate is experimental: see docs/fourstate-plan.md for what is "
-                              "supported");
+        cmdfl->v3warn(FUTURE,
+                      "--fourstate is experimental: see docs/fourstate-plan.md for what is "
+                      "supported");
         if (coverageFsm()) {
             cmdfl->v3warn(COVERIGN, "--coverage-fsm finds no state machines under --fourstate: "
                                     "its case statements are lowered first");

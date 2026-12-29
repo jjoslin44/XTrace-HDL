@@ -57,10 +57,12 @@ what drives a signal and what it feeds, and cross-probe between the source and t
    `filelist`, `args` and `verilator` are optional. Without `verilator`, the setting
    `hdlDebug.verilatorPath` is used. The design is read with `--json-only`, so it doesn't need
    to build.
-2. Simulate with tracing on (`--trace-vcd` or `--trace-fst`, plus `$dumpfile`/`$dumpvars`).
+
+1. Simulate with tracing on (`--trace-vcd` or `--trace-fst`, plus `$dumpfile`/`$dumpvars`).
    The waveform may come from a testbench around the design: HDL Debug finds where the design
    sits in it.
-3. Open the HDL Debug view in the activity bar and choose **Open Waves**. The setting
+
+1. Open the HDL Debug view in the activity bar and choose **Open Waves**. The setting
    `hdlDebug.waveViewer` picks the viewer: `auto` (VaporView when it is installed, else
    GTKWave), `vaporview` or `gtkwave`.
 

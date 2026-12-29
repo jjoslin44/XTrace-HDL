@@ -619,8 +619,7 @@ protected:
             }
         }
     }
-    VL_ATTR_ALWINLINE void chgXData(uint32_t code, const EData* valp, const EData* xp,
-                                    int bits) {
+    VL_ATTR_ALWINLINE void chgXData(uint32_t code, const EData* valp, const EData* xp, int bits) {
         const int words = VL_WORDS_I(bits);
         const uint32_t* const oldp = m_sigs_oldvalp + code;
         for (int i = 0; i < words; ++i) {

@@ -74,7 +74,8 @@ class LinkParseCovergroupExtendsVisitor final : public VNVisitor {
         AstCovergroup* const basep
             = it == m_classes.end() ? nullptr : findCovergroup(it->second, nodep->name());
         if (!basep) {
-            nodep->v3error("'covergroup extends' of " << nodep->prettyNameQ()
+            nodep->v3error("'covergroup extends' of "
+                           << nodep->prettyNameQ()
                            << " needs a covergroup of that name in the base class"
                               " (IEEE 1800-2023 19.4.1)");
             nodep->isExtends(false);
@@ -84,7 +85,8 @@ class LinkParseCovergroupExtendsVisitor final : public VNVisitor {
         // Items the derived covergroup declares replace those of the same name
         std::set<std::string> declared;
         for (const AstNode* itemp = nodep->membersp(); itemp; itemp = itemp->nextp()) {
-            if (VN_IS(itemp, Coverpoint) || VN_IS(itemp, CoverCross)) declared.insert(itemp->name());
+            if (VN_IS(itemp, Coverpoint) || VN_IS(itemp, CoverCross))
+                declared.insert(itemp->name());
         }
         AstNode* itemsp = nullptr;
         for (AstNode* itemp = basep->membersp(); itemp; itemp = itemp->nextp()) {
@@ -94,7 +96,8 @@ class LinkParseCovergroupExtendsVisitor final : public VNVisitor {
             }
             itemsp = AstNode::addNextNull(itemsp, itemp->cloneTree(false));
         }
-        if (nodep->membersp()) itemsp = AstNode::addNextNull(itemsp, nodep->membersp()->unlinkFrBackWithNext());
+        if (nodep->membersp())
+            itemsp = AstNode::addNextNull(itemsp, nodep->membersp()->unlinkFrBackWithNext());
         if (itemsp) nodep->addMembersp(itemsp);
         if (basep->argsp()) nodep->addArgsp(basep->argsp()->cloneTree(true));
         if (basep->sampleArgsp()) nodep->addSampleArgsp(basep->sampleArgsp()->cloneTree(true));
@@ -1883,16 +1886,16 @@ class LinkParseVisitor final : public VNVisitor {
             if (!pointp) return;  // V3Covergroup reports it
             // The type of the item, named apart, so its expression does not see the members
             const string typeName = prefix + "T" + cvtToStr(index);
-            cgClassp->addMembersp(new AstTypedef{
-                fl, typeName, nullptr, VFlagChildDType{},
-                new AstRefDType{fl, AstRefDType::FlagTypeOfExpr{},
-                                pointp->exprp()->cloneTree(false)}});
+            cgClassp->addMembersp(
+                new AstTypedef{fl, typeName, nullptr, VFlagChildDType{},
+                               new AstRefDType{fl, AstRefDType::FlagTypeOfExpr{},
+                                               pointp->exprp()->cloneTree(false)}});
             structp->addMembersp(new AstMemberDType{fl, structp, index++, refp->name(),
                                                     VFlagChildDType{},
                                                     new AstRefDType{fl, typeName}, nullptr});
         }
-        cgClassp->addMembersp(new AstTypedef{fl, prefix + "CrossValType", nullptr,
-                                             VFlagChildDType{}, structp});
+        cgClassp->addMembersp(
+            new AstTypedef{fl, prefix + "CrossValType", nullptr, VFlagChildDType{}, structp});
         // typedef CrossValType CrossQueueType[$];
         cgClassp->addMembersp(new AstTypedef{
             fl, prefix + "CrossQueueType", nullptr, VFlagChildDType{},
