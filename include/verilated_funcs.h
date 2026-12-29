@@ -3896,4 +3896,44 @@ uint64_t VL_MURMUR64_HASH(const char* key) VL_PURE;
 
 //======================================================================
 
+//=========================================================================
+// Four-state display (--fourstate)
+
+// The digits of a value of 'width' bits and its X mask, for a %b %o %h or %x directive
+// ('fmt' b, o or h): a digit all X is 'x', a digit partly X 'X' (IEEE 1800-2023 21.2.1.4);
+// right-justified in 'field' characters
+static inline std::string VL_XDIGITS_W(int width, char fmt, WDataInP valp, WDataInP maskp,
+                                       int field) VL_PURE {
+    const int digitBits = fmt == 'b' ? 1 : fmt == 'o' ? 3 : 4;
+    const int ndigits = (width + digitBits - 1) / digitBits;
+    std::string out;
+    out.reserve(std::max(field, ndigits));
+    if (field > ndigits) out.append(field - ndigits, ' ');
+    for (int digit = ndigits - 1; digit >= 0; --digit) {
+        const int lsb = digit * digitBits;
+        const int bits = std::min(digitBits, width - lsb);
+        int value = 0;
+        int mask = 0;
+        for (int bit = bits - 1; bit >= 0; --bit) {
+            const int i = lsb + bit;
+            value = (value << 1) | static_cast<int>((valp[VL_BITWORD_E(i)] >> VL_BITBIT_E(i)) & 1);
+            mask = (mask << 1) | static_cast<int>((maskp[VL_BITWORD_E(i)] >> VL_BITBIT_E(i)) & 1);
+        }
+        if (mask) {
+            out += mask == (1 << bits) - 1 ? 'x' : 'X';
+        } else {
+            out += "0123456789abcdef"[value];
+        }
+    }
+    return out;
+}
+static inline std::string VL_XDIGITS_Q(int width, char fmt, QData val, QData mask,
+                                       int field) VL_PURE {
+    VlWide<VL_WQ_WORDS_E> valw;
+    VlWide<VL_WQ_WORDS_E> maskw;
+    VL_SET_WQ(valw, val);
+    VL_SET_WQ(maskw, mask);
+    return VL_XDIGITS_W(width, fmt, valw, maskw, field);
+}
+
 #endif  // Guard

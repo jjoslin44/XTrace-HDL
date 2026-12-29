@@ -1871,6 +1871,9 @@ class ConstVisitor final : public VNVisitor {
         if (VN_IS(thensp->rhsp()->dtypep()->skipRefp(), UnpackArrayDType)) return false;
         if (VN_IS(elsesp->rhsp()->dtypep()->skipRefp(), UnpackArrayDType)) return false;
         if (m_underRecFunc) return false;  // This optimization may lead to infinite recursion
+        // An X condition takes the 'else' of an if, but merges both sides of ?:, so keep the if
+        // until V3FourState has lowered four-state values
+        if (v3Global.opt.fourstate() && nodep->condp()->dtypep()->isFourstate()) return false;
         if (m_doCpp) {  // Do not combine ifs cretaed by V3Premit
             if (VN_IS(thensp->lhsp(), VarRef) && thensp->lhsp()->isWide()) return false;
         }

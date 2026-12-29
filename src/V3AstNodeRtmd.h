@@ -377,6 +377,7 @@ class AstRtmdVar final : public AstNodeRtmdItem {
     const std::string m_name;  // Name of the variable in the hierarchy
     uint32_t m_actSetIdx = ~0U;  // Index of its set in AstNetlist::actSets(), from V3Trace
     bool m_traced = false;  // Traced, as its variable, unless turned off by V3Rtmd::scopedAll
+    bool m_xmask = false;  // The X mask of the variable before it (V3FourState), not a variable
 public:
     AstRtmdVar(FileLine* fl, const std::string& name, AstRtmdVarType* typeDescp, AstVarRef* refp)
         : ASTGEN_SUPER_RtmdVar(fl)
@@ -402,6 +403,8 @@ public:
     void actSetIdx(uint32_t idx) { m_actSetIdx = idx; }
     bool traced() const { return m_traced; }
     void traced(bool flag) { m_traced = flag; }
+    bool isXMask() const { return m_xmask; }
+    void xmask(bool flag) { m_xmask = flag; }
     bool needsRuntimeAccess() const { return m_traced; }
     AstScope* refScopep() const { return m_refScopep; }
     void refScopep(AstScope* scopep) { m_refScopep = scopep; }

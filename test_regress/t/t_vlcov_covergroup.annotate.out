@@ -449,11 +449,20 @@
         //  cross: [addr1, write]
               option.per_instance = 1;  // unsupported for cross - expect COVERIGN warning
             }
-            // Non-standard hierarchical reference as a cross item (an implicit coverpoint):
-            // accepted with NONSTD, but implicit coverpoints are unsupported so the whole
-            // cross is dropped (COVERIGN, suppressed here) - it contributes no bins.
+            // Non-standard hierarchical reference as a cross item: accepted with NONSTD, of an
+            // implicit coverpoint with automatic bins
             /* verilator lint_off NONSTD */
-            cross_hier: cross cp_addr, s_cfg.m_p;
+%000002     cross_hier: cross cp_addr, s_cfg.m_p;
+-000001  point: type=covergroup comment= hier=t.cg_unsup_cross_opt.cross_hier.<addr0,auto_0>
+        //  cross: [addr0, auto_0]
+-000000  point: type=covergroup comment= hier=t.cg_unsup_cross_opt.cross_hier.<addr0,auto_1>
+        //  cross: [addr0, auto_1]
+-000001  point: type=covergroup comment= hier=t.cg_unsup_cross_opt.cross_hier.<addr1,auto_0>
+        //  cross: [addr1, auto_0]
+-000000  point: type=covergroup comment= hier=t.cg_unsup_cross_opt.cross_hier.<addr1,auto_1>
+        //  cross: [addr1, auto_1]
+-000002  point: type=covergroup comment= hier=t.cg_unsup_cross_opt.s_cfg.m_p.auto_0
+-000000  point: type=covergroup comment= hier=t.cg_unsup_cross_opt.s_cfg.m_p.auto_1
             /* verilator lint_on NONSTD */
           endgroup
         
@@ -1129,7 +1138,8 @@
 -000001  point: type=line comment=else hier=top.t
         
             // Sample cg_unsup_cross_opt
-            // cg_unsup_cross_opt: 2 of 4 cross bins hit; the dropped cross contributes nothing
+            // cg_unsup_cross_opt: 2 of 4 cross bins hit; the implicit coverpoint of s_cfg.m_p 1 of 2
+            // bins, and cross_hier 2 of 4
 %000001     addr = 0;
 -000001  point: type=line comment=block hier=top.t
 %000001     cmd = 0;
@@ -1142,7 +1152,7 @@
 -000001  point: type=line comment=block hier=top.t
 %000001     cg_unsup_cross_opt_inst.sample();  // addr1 x write
 -000001  point: type=line comment=block hier=top.t
-%000001     `checkr(cg_unsup_cross_opt_inst.get_inst_coverage(), (100.0 + 100.0 + 50.0) / 3);
+%000001     `checkr(cg_unsup_cross_opt_inst.get_inst_coverage(), (100.0 + 100.0 + 50.0 + 50.0 + 50.0) / 5);
 -000001  point: type=line comment=block hier=top.t
 -000000  point: type=line comment=block hier=top.t
 -000001  point: type=line comment=else hier=top.t

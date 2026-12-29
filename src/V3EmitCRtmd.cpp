@@ -557,8 +557,9 @@ class EmitCRtmdHier final : public EmitCRtmdTableBase {
         // No activity set without tracing, or without a value
         putArg(nodep->hasActSet() ? std::to_string(nodep->actSetIdx()) : "VlRtmd::NOIDX"s);
         putArg(location);
-        putArg(flagsArg("VlRtmdHierRow::VarFlags", {isGlobal ? "IS_GLOBAL" : nullptr,
-                                                    nodep->traced() ? "IS_TRACED" : nullptr}));
+        putArg(flagsArg("VlRtmdHierRow::VarFlags",
+                        {isGlobal ? "IS_GLOBAL" : nullptr, nodep->traced() ? "IS_TRACED" : nullptr,
+                         nodep->isXMask() ? "IS_XMASK" : nullptr}));
         endRow();
     }
 

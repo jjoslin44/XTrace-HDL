@@ -667,6 +667,7 @@ public:
         enum : uint32_t {
             IS_GLOBAL = 1 << 0,  // The value is a global, e.g. a constant pool entry
             IS_TRACED = 1 << 1,  // Variable is traced
+            IS_XMASK = 1 << 2,  // X mask of the variable before it (--fourstate), not a variable
         };
 
         // cppcheck-suppress noExplicitConstructor
@@ -675,6 +676,7 @@ public:
 
         bool isGlobal() const { return m_flags & IS_GLOBAL; }
         bool isTraced() const { return m_flags & IS_TRACED; }
+        bool isXMask() const { return m_flags & IS_XMASK; }
     };
 
     // Open a hierarchy level
@@ -895,6 +897,8 @@ class VlRtmdHierListener VL_NOT_FINAL {
     // or 0 if not skipping. Kept across walking partitions within it, as they are part of that
     // level, and the path continues into them.
     size_t m_skipDepth = 0;
+    // The X mask of the variable being reported by 'onVar', or nullptr if it has none
+    const void* m_varXMaskp = nullptr;
 
     // Internal to 'walkContext': Walks the hierarchy table of the given model. 'partitionRowp'
     // is the Partition row it is walked for, otherwise nullptr.
@@ -927,6 +931,9 @@ protected:
     // METHODS
     // The hierarchical name of the current hierarchy level, as %m would give it
     std::string pathName() const { return m_path.name(); }
+    // Within 'onVar': the address of the X mask of the variable (bits set where its value is X,
+    // with --fourstate), of the same type as the value, or nullptr if it has none
+    const void* varXMaskp() const { return m_varXMaskp; }
 
     // LISTENERS
     // The 'enter' methods return whether to walk into the level. If false, nothing within it

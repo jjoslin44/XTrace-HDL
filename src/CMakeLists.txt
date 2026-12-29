@@ -206,6 +206,7 @@ set(HEADERS
     V3UndrivenCapture.h
     V3UniqueNames.h
     V3Unknown.h
+    V3FourState.h
     V3Unroll.h
     V3VNUserAllocator.h
     V3VariableOrder.h
@@ -396,6 +397,7 @@ set(COMMON_SOURCES
     V3Undriven.cpp
     V3UndrivenCapture.cpp
     V3Unknown.cpp
+    V3FourState.cpp
     V3Unroll.cpp
     V3UnrollGen.cpp
     V3VariableOrder.cpp

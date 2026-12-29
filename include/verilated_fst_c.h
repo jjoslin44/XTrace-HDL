@@ -170,6 +170,7 @@ class VerilatedFstBuffer VL_NOT_FINAL {
     const vlFstHandle* const m_symbolp = m_owner.m_code2symbol.data();
     // An 'x' for each bit of the widest value dumped as x so far
     std::string m_xs;
+    std::string m_xdigits;  // Digits of a value with X bits, see emitXData
 
     // CONSTRUCTOR
     explicit VerilatedFstBuffer(VerilatedFst& owner)
@@ -190,6 +191,7 @@ class VerilatedFstBuffer VL_NOT_FINAL {
     VL_ATTR_ALWINLINE void emitWData(uint32_t code, WDataInP newval, int);
     VL_ATTR_ALWINLINE void emitDouble(uint32_t code, double newval);
     VL_ATTR_ALWINLINE void emitX(uint32_t code, int bits);
+    VL_ATTR_ALWINLINE void emitXData(uint32_t code, const EData* valp, const EData* xp, int bits);
 };
 
 //=============================================================================

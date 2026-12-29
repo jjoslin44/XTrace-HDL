@@ -31,6 +31,94 @@
 VL_DEFINE_DEBUG_FUNCTIONS;
 
 //######################################################################
+// 'covergroup extends' (IEEE 1800-2023 19.4.1): a covergroup of a derived class takes the
+// arguments, sampling event and items of the same-named covergroup of its base class, except
+// the coverpoints and crosses it declares itself, before names are resolved, so the items
+// copied refer to the base class's members as the derived class inherits them.
+
+class LinkParseCovergroupExtendsVisitor final : public VNVisitor {
+    std::map<std::string, AstClass*> m_classes;  // Classes by name, for finding base classes
+    std::set<const AstCovergroup*> m_inProgress;  // Covergroups being completed, for cycles
+    AstClass* m_classp = nullptr;  // The class being visited
+
+    // The name of the class a class extends, or "" if none
+    static std::string baseName(const AstClass* classp) {
+        for (const AstClassExtends* extp = classp->extendsp(); extp;
+             extp = VN_AS(extp->nextp(), ClassExtends)) {
+            if (extp->isImplements()) continue;
+            const AstNode* refp = extp->classOrPkgsp();
+            while (const AstDot* const dotp = VN_CAST(refp, Dot)) refp = dotp->rhsp();
+            return refp ? refp->name() : "";
+        }
+        return "";
+    }
+
+    // The covergroup named 'name' declared in 'classp', or null
+    static AstCovergroup* findCovergroup(AstClass* classp, const std::string& name) {
+        for (AstNode* itemp = classp->membersp(); itemp; itemp = itemp->nextp()) {
+            AstCovergroup* const cgp = VN_CAST(itemp, Covergroup);
+            if (cgp && cgp->name() == name) return cgp;
+        }
+        return nullptr;
+    }
+
+    void complete(AstCovergroup* nodep, AstClass* classp) {
+        if (!nodep->isExtends()) return;
+        if (!m_inProgress.insert(nodep).second) {
+            nodep->v3error("Covergroup " << nodep->prettyNameQ() << " extends itself");
+            nodep->isExtends(false);
+            return;
+        }
+        const std::string base = classp ? baseName(classp) : "";
+        const auto it = m_classes.find(base);
+        AstCovergroup* const basep
+            = it == m_classes.end() ? nullptr : findCovergroup(it->second, nodep->name());
+        if (!basep) {
+            nodep->v3error("'covergroup extends' of " << nodep->prettyNameQ()
+                           << " needs a covergroup of that name in the base class"
+                              " (IEEE 1800-2023 19.4.1)");
+            nodep->isExtends(false);
+            return;
+        }
+        complete(basep, it->second);  // Its base first, if it extends one too
+        // Items the derived covergroup declares replace those of the same name
+        std::set<std::string> declared;
+        for (const AstNode* itemp = nodep->membersp(); itemp; itemp = itemp->nextp()) {
+            if (VN_IS(itemp, Coverpoint) || VN_IS(itemp, CoverCross)) declared.insert(itemp->name());
+        }
+        AstNode* itemsp = nullptr;
+        for (AstNode* itemp = basep->membersp(); itemp; itemp = itemp->nextp()) {
+            if ((VN_IS(itemp, Coverpoint) || VN_IS(itemp, CoverCross))
+                && declared.count(itemp->name())) {
+                continue;
+            }
+            itemsp = AstNode::addNextNull(itemsp, itemp->cloneTree(false));
+        }
+        if (nodep->membersp()) itemsp = AstNode::addNextNull(itemsp, nodep->membersp()->unlinkFrBackWithNext());
+        if (itemsp) nodep->addMembersp(itemsp);
+        if (basep->argsp()) nodep->addArgsp(basep->argsp()->cloneTree(true));
+        if (basep->sampleArgsp()) nodep->addSampleArgsp(basep->sampleArgsp()->cloneTree(true));
+        if (basep->eventp()) nodep->eventp(basep->eventp()->cloneTree(false));
+        nodep->isExtends(false);
+    }
+
+    void visit(AstClass* nodep) override {
+        VL_RESTORER(m_classp);
+        m_classp = nodep;
+        iterateChildren(nodep);
+    }
+    void visit(AstCovergroup* nodep) override { complete(nodep, m_classp); }
+    void visit(AstNodeExpr*) override {}  // Accelerate
+    void visit(AstNode* nodep) override { iterateChildren(nodep); }
+
+public:
+    explicit LinkParseCovergroupExtendsVisitor(AstNetlist* rootp) {
+        rootp->foreach([&](AstClass* classp) { m_classes.emplace(classp->name(), classp); });
+        iterate(rootp);
+    }
+};
+
+//######################################################################
 // Link state, as a visitor of each AstNode
 
 class LinkParseVisitor final : public VNVisitor {
@@ -68,6 +156,7 @@ class LinkParseVisitor final : public VNVisitor {
     AstCoverpoint* m_coverpointp = nullptr;  // Current coverpoint
     AstCoverCross* m_crossp = nullptr;  // Current cross
     std::map<string, const AstCoverpoint*> m_coverpoints;  // Current covergroup's, by name
+    std::set<string> m_crossFunctions;  // Names of functions of current covergroup's crosses
     int m_anonUdpId = 0;  // Counter for anonymous UDP instances
     int m_coverpointNum = 0;  // Counter for unnamed coverpoints within current covergroup
     int m_genblkAbove = 0;  // Begin block number of if/case/for above
@@ -1535,12 +1624,14 @@ class LinkParseVisitor final : public VNVisitor {
             bodyp->unlinkFrBackWithNext();
             newFuncp->addDeclsp(bodyp);
         }
+        addImplicitCoverpoints(newFuncp);
 
         // Replace AstCovergroup with AstClass and process the new class normally.
         // Reset the unnamed-coverpoint counter so synthesized names are stable and
         // independent of unrelated covergroups elsewhere in the file.
         VL_RESTORER(m_coverpointNum);
         VL_RESTORER_CLEAR(m_coverpoints);
+        VL_RESTORER_CLEAR(m_crossFunctions);
         m_coverpointNum = 0;
         for (const AstNode* const declp : newFuncp->declspList()) {
             if (const AstCoverpoint* const pointp = VN_CAST(declp, Coverpoint)) {
@@ -1550,6 +1641,66 @@ class LinkParseVisitor final : public VNVisitor {
         nodep->replaceWith(cgClassp);
         VL_DO_DANGLING(nodep->deleteTree(), nodep);
         iterate(cgClassp);
+    }
+
+    // The name a dotted cross item's implicit coverpoint takes, which reads as the item: 'a.b'
+    static string dottedName(const AstNode* nodep) {
+        if (const AstParseRef* const refp = VN_CAST(nodep, ParseRef)) {
+            if (refp->lhsp()) return "";
+            return refp->name();
+        }
+        if (const AstDot* const dotp = VN_CAST(nodep, Dot)) {
+            if (dotp->colon()) return "";
+            const string lhs = dottedName(dotp->lhsp());
+            const string rhs = dottedName(dotp->rhsp());
+            if (lhs.empty() || rhs.empty()) return "";
+            return lhs + "__DOT__" + rhs;
+        }
+        return "";
+    }
+
+    // A cross item that names no coverpoint, a variable or (non-standard) a hierarchical
+    // reference, gets an implicit coverpoint with automatic bins (IEEE 1800-2023 19.6)
+    void addImplicitCoverpoints(AstFunc* funcp) {
+        std::set<string> names;
+        std::vector<AstCoverCross*> crosses;
+        for (AstNode* const declp : funcp->declspList()) {
+            if (const AstCoverpoint* const pointp = VN_CAST(declp, Coverpoint)) {
+                const string name = coverpointName(pointp);
+                if (!name.empty()) names.insert(name);
+            } else if (AstCoverCross* const crossp = VN_CAST(declp, CoverCross)) {
+                crosses.push_back(crossp);
+            }
+        }
+        for (AstCoverCross* const crossp : crosses) {
+            for (AstNode* itemp = crossp->itemsp(); itemp;) {
+                AstCoverpointRef* const refp = VN_AS(itemp, CoverpointRef);
+                itemp = itemp->nextp();
+                FileLine* const fl = refp->fileline();
+                string name;
+                AstNodeExpr* exprp = nullptr;
+                if (refp->exprp()) {
+                    name = dottedName(refp->exprp());
+                    if (name.empty()) {
+                        refp->v3warn(E_UNSUPPORTED, "Unsupported: cross item expression");
+                        continue;
+                    }
+                    if (!names.count(name)) exprp = refp->exprp()->cloneTree(false);
+                } else {
+                    name = refp->name();
+                    if (names.count(name)) continue;
+                    exprp = new AstParseRef{fl, name};
+                }
+                if (exprp) {
+                    names.insert(name);
+                    crossp->addHereThisAsNext(new AstCoverpoint{fl, name, exprp});
+                }
+                if (refp->exprp()) {
+                    refp->replaceWith(new AstCoverpointRef{fl, name});
+                    VL_DO_DANGLING(pushDeletep(refp), refp);
+                }
+            }
+        }
     }
 
     // The name of a coverpoint, before visit(AstCoverpoint) names an unlabeled one: its label,
@@ -1708,9 +1859,67 @@ class LinkParseVisitor final : public VNVisitor {
         }
     }
 
+    // The functions of a cross body become methods of the covergroup, where its CrossValType
+    // and CrossQueueType are declared, under names of the cross (IEEE 1800-2023 19.6.1.4)
+    void moveCrossFunctions(AstCoverCross* nodep) {
+        std::map<string, string> renames;  // Names of the cross's types
+        std::vector<AstNodeFTask*> ftasks;
+        for (AstNode* const itemp : nodep->binspList()) {
+            if (AstNodeFTask* const ftaskp = VN_CAST(itemp, NodeFTask)) ftasks.push_back(ftaskp);
+        }
+        const bool callsp = nodep->exists([](const AstFuncRef*) { return true; });
+        if (ftasks.empty() && !callsp) return;
+        AstClass* const cgClassp = VN_AS(m_modp, Class);
+        FileLine* const fl = nodep->fileline();
+        const string prefix = "__Vcross_" + nodep->name() + "__";
+        renames.emplace("CrossValType", prefix + "CrossValType");
+        renames.emplace("CrossQueueType", prefix + "CrossQueueType");
+        // typedef struct { <type of each item> <item>; } CrossValType;
+        AstStructDType* const structp = new AstStructDType{fl, VSigning::NOSIGN};
+        int index = 0;
+        for (AstNode* const itemp : nodep->itemspList()) {
+            const AstCoverpointRef* const refp = VN_AS(itemp, CoverpointRef);
+            const AstCoverpoint* const pointp = findCoverpoint(refp);
+            if (!pointp) return;  // V3Covergroup reports it
+            // The type of the item, named apart, so its expression does not see the members
+            const string typeName = prefix + "T" + cvtToStr(index);
+            cgClassp->addMembersp(new AstTypedef{
+                fl, typeName, nullptr, VFlagChildDType{},
+                new AstRefDType{fl, AstRefDType::FlagTypeOfExpr{},
+                                pointp->exprp()->cloneTree(false)}});
+            structp->addMembersp(new AstMemberDType{fl, structp, index++, refp->name(),
+                                                    VFlagChildDType{},
+                                                    new AstRefDType{fl, typeName}, nullptr});
+        }
+        cgClassp->addMembersp(new AstTypedef{fl, prefix + "CrossValType", nullptr,
+                                             VFlagChildDType{}, structp});
+        // typedef CrossValType CrossQueueType[$];
+        cgClassp->addMembersp(new AstTypedef{
+            fl, prefix + "CrossQueueType", nullptr, VFlagChildDType{},
+            new AstQueueDType{fl, VFlagChildDType{}, new AstRefDType{fl, prefix + "CrossValType"},
+                              nullptr}});
+        for (AstNodeFTask* const ftaskp : ftasks) {
+            ftaskp->unlinkFrBack();
+            if (!m_crossFunctions.emplace(ftaskp->name()).second) {
+                ftaskp->v3warn(E_UNSUPPORTED, "Unsupported: function "
+                                                  << ftaskp->prettyNameQ()
+                                                  << " declared in two crosses of a covergroup");
+                VL_DO_DANGLING(pushDeletep(ftaskp), ftaskp);
+                continue;
+            }
+            ftaskp->classMethod(true);
+            cgClassp->addMembersp(ftaskp);
+            ftaskp->foreach([&](AstRefDType* refp) {
+                const auto it = renames.find(refp->name());
+                if (it != renames.end()) refp->name(it->second);
+            });
+        }
+    }
+
     void visit(AstCoverCross* nodep) override {
         cleanFileline(nodep);
         createCoverItemOption(nodep, "vl_cross_options_t");
+        moveCrossFunctions(nodep);
         // Move options out of the mixed parse-time body, leaving only cross bins.
         for (AstNode* const itemp : nodep->binspList()) {
             if (VN_IS(itemp, CoverCrossBin)) continue;
@@ -1789,6 +1998,7 @@ public:
 
 void V3LinkParse::linkParse(AstNetlist* rootp) {
     UINFO(4, __FUNCTION__ << ": ");
+    { LinkParseCovergroupExtendsVisitor{rootp}; }
     { LinkParseVisitor{rootp}; }  // Destruct before checking
     V3Global::dumpCheckGlobalTree("linkparse", 0, dumpTreeEitherLevel() >= 6);
 }

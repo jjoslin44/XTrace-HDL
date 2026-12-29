@@ -4031,6 +4031,7 @@ void AstRtmdVar::dump(std::ostream& str) const {
     Super::dump(str);
     str << " [actSet=" << actSetIdx() << "]";
     if (traced()) str << " [TRACED]";
+    if (isXMask()) str << " [XMASK]";
     if (refScopep()) str << " [refScope=" << refScopep()->name() << "]";
     str << " -> ";
     typeDescp()->dump(str);
@@ -4038,13 +4039,14 @@ void AstRtmdVar::dump(std::ostream& str) const {
 void AstRtmdVar::dumpJson(std::ostream& str) const {
     dumpJsonNumFunc(str, actSetIdx);
     dumpJsonBoolFuncIf(str, traced);
+    dumpJsonBoolFuncIf(str, isXMask);
     dumpJsonGen(str);
 }
 bool AstRtmdVar::sameNode(const AstNode* samep) const {
     const AstRtmdVar* const asamep = VN_DBG_AS(samep, RtmdVar);
     return name() == asamep->name() && actSetIdx() == asamep->actSetIdx()
            && typeDescp() == asamep->typeDescp() && traced() == asamep->traced()
-           && refScopep() == asamep->refScopep();
+           && isXMask() == asamep->isXMask() && refScopep() == asamep->refScopep();
 }
 void AstRtmdVarType::dump(std::ostream& str) const {
     Super::dump(str);

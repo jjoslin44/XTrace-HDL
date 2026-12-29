@@ -553,6 +553,8 @@ public:
               const char* file, int line, int col) override;
     /// Build cross-bin selections in postfix order.
     void selectAll();
+    /// Push an empty selection, as a function's queue of value tuples starts with
+    void selectNone();
     /// Start a binsof term over the live bins declared in [first, end) of dimension 'dim'.
     void selectDim(uint32_t dim, uint32_t first, uint32_t end, bool negated, bool intersect);
     void selectRange(QData lo, QData hi);

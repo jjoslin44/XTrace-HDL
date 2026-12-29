@@ -99,7 +99,7 @@ module t;
   endgroup
   covergroup cg_cross4;
     cross a, b {
-      function void crossfunc; endfunction
+      function CrossQueueType crossfunc; endfunction
       bins one = crossfunc(); bins two = crossfunc() matches 2;
     }
   endgroup
@@ -195,13 +195,6 @@ module t;
     function new(); cov1 = new; endfunction
 `endif
   endclass
-
-`ifndef T_COVERGROUP_UNSUP_IGN
-  class CgEmb;
-    covergroup extends cg_empty;
-    endgroup
-  endclass
-`endif
 
   initial begin
     automatic cg_empty cov1 = new;

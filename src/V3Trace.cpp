@@ -331,10 +331,23 @@ class TraceVisitor final : public VNVisitor {
             vtxp->actSetIdx(pair.first->second);
         }
 
-        // Each signal takes the activity set of the variable it reads
+        // Each signal takes the activity set of the variable it reads. A value with an X mask
+        // (V3FourState) is dumped with it, so when either may have changed.
+        AstRtmdVar* prevp = nullptr;
         netlistp->topScopep()->rtmdp()->foreach([&](AstRtmdVar* sigp) {
             if (!sigp->traced()) return;
             sigp->actSetIdx(getVarVertexp(sigp->vscp())->actSetIdx());
+            if (sigp->isXMask() && prevp && prevp->traced()) {
+                std::vector<uint32_t> actSet = netlistp->actSets()[prevp->actSetIdx()];
+                const std::vector<uint32_t>& maskSet = netlistp->actSets()[sigp->actSetIdx()];
+                actSet.insert(actSet.end(), maskSet.begin(), maskSet.end());
+                std::sort(actSet.begin(), actSet.end());
+                actSet.erase(std::unique(actSet.begin(), actSet.end()), actSet.end());
+                const auto pair = actSetIdxs.emplace(actSet, 0);
+                if (pair.second) pair.first->second = netlistp->addActSet(std::move(actSet));
+                prevp->actSetIdx(pair.first->second);
+            }
+            prevp = sigp;
         });
     }
 

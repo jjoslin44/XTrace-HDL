@@ -125,6 +125,7 @@ private:
         const void* m_datap;  // Address of the value
         uint32_t m_code;  // Trace code
         uint32_t m_bits;  // Width of the value
+        const void* m_xdatap;  // Address of its X mask (--fourstate), or nullptr
     };
     // One slice of a packed value to dump
     struct Slice final {
@@ -273,9 +274,11 @@ private:
     bool dumpvarsReachable() const;
     // Whether the signal 'namep' in the current hierarchy level is selected by 'dumpvars'
     bool dumpvarsSelected(const char* namep) const;
-    // Declare a value reported by 'onVar' or 'onComponent', which is not split further
+    // Declare a value reported by 'onVar' or 'onComponent', which is not split further, with
+    // its X mask 'xdatap' if it has one
     void addSignal(const char* namep, const VlRtmdVarType& varType, const VlRtmdDataType& dtype,
-                   const VlRtmdActSet& actSet, const void* datap, uint32_t lsb) VL_MT_UNSAFE;
+                   const VlRtmdActSet& actSet, const void* datap, uint32_t lsb,
+                   const void* xdatap = nullptr) VL_MT_UNSAFE;
 
     //=========================================================================
     // Hot path internals
@@ -291,7 +294,10 @@ private:
     void dumpGroupDispatch(Buffer* bufp, const Group& group, EData* wideSlicep) VL_MT_UNSAFE;
     // Dump the whole values of a group, stored as 'T_Storage', in full, or only if changed
     template <bool T_Full, StorageKind T_Storage>
-    void dumpGroupWholes(Buffer* bufp, const Group& group) VL_MT_UNSAFE;
+    void dumpGroupWholes(Buffer* bufp, const Group& group, EData* wideSlicep) VL_MT_UNSAFE;
+    // Dump one value with an X mask, using 'wideSlicep' as scratch for a wide one
+    template <bool T_Full, StorageKind T_Storage>
+    void dumpValueX(Buffer* bufp, const Whole& whole, EData* wideSlicep) VL_MT_UNSAFE;
     // Dump the slices of a group, stored as 'T_Storage', in full, or only if changed,
     // dispatching on how their packed values are stored
     template <bool T_Full, StorageKind T_Storage>
@@ -372,7 +378,7 @@ private:
             }
             return true;
         }
-        addSignal(namep, varType, dtype, actSet, datap, NOLSB);
+        addSignal(namep, varType, dtype, actSet, datap, NOLSB, varXMaskp());
         return false;
     }
 
@@ -567,6 +573,7 @@ protected:
     // duck-typed void emitWData(uint32_t code, WDataInP newval, int bits) = 0;
     // duck-typed void emitDouble(uint32_t code, double newval) = 0;
     // duck-typed void emitX(uint32_t code, int bits) = 0;
+    // duck-typed void emitXData(uint32_t code, const EData* valp, const EData* xp, int bits) = 0;
 
     // Write to previous value buffer value and emit trace entry.
     void fullBit(uint32_t code, CData newval);
@@ -577,6 +584,8 @@ protected:
     void fullWData(uint32_t code, WDataInP newval, int bits);
     void fullDouble(uint32_t code, double newval);
     void fullEvent(uint32_t code, const VlEventBase* newvalp);
+    // A value with an X mask, each VL_WORDS_I(bits) words; value bits under X are zero
+    void fullXData(uint32_t code, const EData* valp, const EData* xp, int bits);
 
     // Check previous dumped value of signal. If changed, then emit trace entry
     VL_ATTR_ALWINLINE void chgBit(uint32_t code, CData newval) {
@@ -606,6 +615,17 @@ protected:
         for (int i = 0; i < (bits + 31) / 32; ++i) {
             if (VL_UNLIKELY(oldp[i] ^ newval[i])) {
                 fullWData(code, newval, bits);
+                return;
+            }
+        }
+    }
+    VL_ATTR_ALWINLINE void chgXData(uint32_t code, const EData* valp, const EData* xp,
+                                    int bits) {
+        const int words = VL_WORDS_I(bits);
+        const uint32_t* const oldp = m_sigs_oldvalp + code;
+        for (int i = 0; i < words; ++i) {
+            if (VL_UNLIKELY((oldp[i] ^ valp[i]) | (oldp[words + i] ^ xp[i]))) {
+                fullXData(code, valp, xp, bits);
                 return;
             }
         }

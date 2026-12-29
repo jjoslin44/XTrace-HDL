@@ -622,6 +622,18 @@ void VerilatedVcdBuffer::emitDouble(uint32_t code, double newval) {
 }
 
 VL_ATTR_ALWINLINE
+void VerilatedVcdBuffer::emitXData(uint32_t code, const EData* valp, const EData* xp, int bits) {
+    char* wp = m_writep;
+    // Single bits are scalars, which have no 'b'
+    if (bits > 1) *wp++ = 'b';
+    for (int i = bits - 1; i >= 0; --i) {
+        const EData bit = EData{1} << VL_BITBIT_E(i);
+        *wp++ = (xp[VL_BITWORD_E(i)] & bit) ? 'x' : (valp[VL_BITWORD_E(i)] & bit) ? '1' : '0';
+    }
+    finishLine(code, wp);
+}
+
+VL_ATTR_ALWINLINE
 void VerilatedVcdBuffer::emitX(uint32_t code, int bits) {
     char* wp = m_writep;
     // Single bits are scalars, which have no 'b'

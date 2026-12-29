@@ -1314,12 +1314,16 @@ class AstCoverTransItem final : public AstNode {
     const VTransRepType m_repType;
 
 public:
-    AstCoverTransItem(FileLine* fl, AstNode* valuesp, VTransRepType repType = VTransRepType::NONE)
+    AstCoverTransItem(FileLine* fl, AstNode* valuesp, VTransRepType repType = VTransRepType::NONE,
+                      AstNodeExpr* repMinp = nullptr, AstNodeExpr* repMaxp = nullptr)
         : ASTGEN_SUPER_CoverTransItem(fl)
         , m_repType{repType} {
         addValuesp(valuesp);
+        this->repMinp(repMinp);
+        this->repMaxp(repMaxp);
     }
     ASTGEN_MEMBERS_AstCoverTransItem;
+    VTransRepType repType() const { return m_repType; }
     void dump(std::ostream& str) const override;
     void dumpJson(std::ostream& str) const override;
 };
@@ -1358,6 +1362,7 @@ class AstCovergroup final : public AstNode {
     // @astgen op3 := eventp : Optional[AstSenTree]
     // @astgen op4 := sampleArgsp : List[AstVar]
     string m_name;  // covergroup name
+    bool m_extends = false;  // 'covergroup extends': its base's items are still to be added
 
 public:
     AstCovergroup(FileLine* fl, const string& name, AstVar* argsp, AstVar* sampleArgsp,
@@ -1373,6 +1378,8 @@ public:
     string name() const override VL_MT_STABLE { return m_name; }
     void name(const string& name) override { m_name = name; }
     bool maybePointedTo() const override { return true; }
+    bool isExtends() const { return m_extends; }
+    void isExtends(bool flag) { m_extends = flag; }
 };
 class AstCoverpointRef final : public AstNode {
     // Reference to a coverpoint used in a cross

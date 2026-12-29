@@ -582,6 +582,13 @@ void VerilatedSaifBuffer::emitDouble(const uint32_t code, const double newval) {
 }
 
 VL_ATTR_ALWINLINE
+void VerilatedSaifBuffer::emitXData(const uint32_t code, const EData* valp, const EData*,
+                                    const int bits) {
+    // SAIF counts toggles and time at 0 and 1: X bits count as 0, as 'valp' has them cleared
+    emitWData(code, WDataInP::external(valp), bits);
+}
+
+VL_ATTR_ALWINLINE
 void VerilatedSaifBuffer::emitX(const uint32_t code, const int bits) {
     // NOP, activity is not accumulated between $dumpoff and $dumpon
 }

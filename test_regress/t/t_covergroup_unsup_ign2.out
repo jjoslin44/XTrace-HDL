@@ -3,12 +3,6 @@
       |                        ^~
                    ... For warning description see https://verilator.org/warn/COVERIGN?v=latest
                    ... Use "/* verilator lint_off COVERIGN */" and lint_on around source to disable this message.
-%Warning-COVERIGN: t/t_covergroup_unsup.v:102:21: Unsupported: 'function' in coverage cross body
-  102 |       function void crossfunc; endfunction
-      |                     ^~~~~~~~~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:103:18: Unsupported: function call in coverage select expression
-  103 |       bins one = crossfunc(); bins two = crossfunc() matches 2;
-      |                  ^~~~~~~~~
 %Warning-COVERIGN: t/t_covergroup_unsup.v:103:42: Unsupported: function call in coverage select expression
   103 |       bins one = crossfunc(); bins two = crossfunc() matches 2;
       |                                          ^~~~~~~~~
@@ -27,24 +21,6 @@
 %Warning-COVERIGN: t/t_covergroup_unsup.v:127:57: Unsupported: covergroup value range '[...]'
   127 |     { bins bts2 = ( 2, 3 ), ( [5:6] ), ( [5 +/- 2] ), ( [ 5 +%- 20.0] ) ; }
       |                                                         ^
-%Warning-COVERIGN: t/t_covergroup_unsup.v:130:23: Unsupported: '[*]' in cover transition
-  130 |     { bins bts2 = ( 3 [*5] ) ; }
-      |                       ^~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:131:23: Unsupported: '[*]' in cover transition
-  131 |     { bins bts2 = ( 3 [*5:6] ) ; }
-      |                       ^~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:132:23: Unsupported: '[->' in cover transition
-  132 |     { bins bts2 = ( 3 [->5] ) ; }
-      |                       ^~~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:133:23: Unsupported: '[->' in cover transition
-  133 |     { bins bts2 = ( 3 [->5:6] ) ; }
-      |                       ^~~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:134:23: Unsupported: '[=]' in cover transition
-  134 |     { bins bts2 = ( 3 [=5] ) ; }
-      |                       ^~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:135:23: Unsupported: '[=]' in cover transition
-  135 |     { bins bts2 = ( 3 [=5:6] ) ; }
-      |                       ^~
 %Warning-COVERIGN: t/t_covergroup_unsup.v:141:12: Unsupported: 'bins' array (non-auto)
   141 |     { bins nonAuto[4]; }
       |            ^~~~~~~
@@ -78,9 +54,6 @@
 %Warning-COVERIGN: t/t_covergroup_unsup.v:98:64: Ignoring unsupported coverage cross option: 'per_instance'
    98 |     cross a, b { option.comment = "cross"; option.weight = 12; option.per_instance = 1; }
       |                                                                ^~~~~~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:103:7: Unsupported: explicit coverage cross bins
-  103 |       bins one = crossfunc(); bins two = crossfunc() matches 2;
-      |       ^~~~
 %Warning-COVERIGN: t/t_covergroup_unsup.v:103:31: Unsupported: explicit coverage cross bins
   103 |       bins one = crossfunc(); bins two = crossfunc() matches 2;
       |                               ^~~~
@@ -163,15 +136,3 @@
                                                  : ... note: In instance 't'
    94 |     signed id: coverpoint a iff (b);
       |                ^~~~~~~~~~
-%Warning-COVERIGN: t/t_covergroup_unsup.v:98:11: Unsupported: cross of 'a' which is not a coverpoint (implicit coverpoint)
-                                               : ... note: In instance 't'
-   98 |     cross a, b { option.comment = "cross"; option.weight = 12; option.per_instance = 1; }
-      |           ^
-%Warning-COVERIGN: t/t_covergroup_unsup.v:101:11: Unsupported: cross of 'a' which is not a coverpoint (implicit coverpoint)
-                                                : ... note: In instance 't'
-  101 |     cross a, b {
-      |           ^
-%Warning-COVERIGN: t/t_covergroup_unsup.v:170:11: Unsupported: cross of 'a' which is not a coverpoint (implicit coverpoint)
-                                                : ... note: In instance 't'
-  170 |     cross a, b {
-      |           ^

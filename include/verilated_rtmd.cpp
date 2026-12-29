@@ -456,13 +456,18 @@ void VlRtmdHierListener::walkRows(const VerilatedModel& model, const VlRtmdHierR
         }
 
         if (const VlRtmdHierRow::Var* const sp = rowp->varp()) {
+            if (sp->m_flags.isXMask()) continue;  // Reported with the variable before it
+            // A mask follows its variable; there is always a row after a variable, a Pop
+            const VlRtmdHierRow* const nextRowp = &rtmdp->hierRow(rowIdx + 1);
+            const bool hasMask = nextRowp->varp() && nextRowp->varp()->m_flags.isXMask();
+            m_varXMaskp = hasMask ? rtmdp->varAddress(*nextRowp) : nullptr;
             const VlRtmdVarType varType = rtmdp->varType(sp->m_typeIdx);
             const VlRtmdDataType dtype = varType.dataType();
             const uint8_t* const datap = static_cast<const uint8_t*>(rtmdp->varAddress(*rowp));
             const VlRtmdActSet actSet = rtmdp->actSet(sp->m_actSetIdx);
-            if (onVar(sp->m_namep, varType, dtype, actSet, datap, sp->m_flags)) {
-                walkDtype(sp->m_namep, varType, dtype, actSet, datap, NOLSB);
-            }
+            const bool walk = onVar(sp->m_namep, varType, dtype, actSet, datap, sp->m_flags);
+            m_varXMaskp = nullptr;
+            if (walk) walkDtype(sp->m_namep, varType, dtype, actSet, datap, NOLSB);
             continue;
         }
 

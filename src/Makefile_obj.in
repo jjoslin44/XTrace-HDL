@@ -370,6 +370,7 @@ RAW_OBJS_PCH_ASTNOMT = \
   V3Undriven.o \
   V3UndrivenCapture.o \
   V3Unknown.o \
+  V3FourState.o \
   V3Unroll.o \
   V3UnrollGen.o \
   V3Width.o \

@@ -1,4 +1,4 @@
-%Warning-FUTURE: --fourstate is not supported as is under development
+%Warning-FUTURE: --fourstate is experimental: see docs/fourstate-plan.md for what is supported
                  ... For warning description see https://verilator.org/warn/FUTURE?v=latest
                  ... Use "/* verilator lint_off FUTURE */" and lint_on around source to disable this message.
 %Error: Exiting due to

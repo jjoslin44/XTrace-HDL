@@ -630,7 +630,18 @@ class EmitVBaseVisitorConst VL_NOT_FINAL : public VNVisitorConst {
         }
         puts(")");
     }
-    void visit(AstCoverTransItem* nodep) override { iterateChildrenConst(nodep); }
+    void visit(AstCoverTransItem* nodep) override {
+        iterateAndNextConstNull(nodep->valuesp());
+        if (nodep->repType() == VTransRepType::NONE) return;
+        static constexpr const char* const opens[] = {"", "[*", "[->", "[="};
+        puts(opens[nodep->repType()]);
+        iterateConst(nodep->repMinp());
+        if (nodep->repMaxp()) {
+            puts(":");
+            iterateConst(nodep->repMaxp());
+        }
+        puts("]");
+    }
 
     void visit(AstCvtPackString* nodep) override {
         putfs(nodep, "");

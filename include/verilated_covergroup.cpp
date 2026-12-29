@@ -1880,6 +1880,11 @@ void VlCoverCrossDyn::selectAll() {
     if (data.m_words) data.m_stack.back().back() &= VL_MASK_Q(data.m_tuples);
 }
 
+void VlCoverCrossDyn::selectNone() {
+    Layout& data = *m_layoutp;
+    data.m_stack.emplace_back(data.m_words, 0);
+}
+
 void VlCoverCrossDyn::selectDim(uint32_t dim, uint32_t first, uint32_t end, bool negated,
                                 bool intersect) {
     Layout& data = *m_layoutp;

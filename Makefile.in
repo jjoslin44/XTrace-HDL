@@ -140,7 +140,12 @@ VL_INST_MAN_FILES = \
 
 default: all
 all: all_nomsg msg_test
-all_nomsg: verilator_exe $(VL_INST_MAN_FILES)
+all_nomsg: verilator_exe $(VL_INST_MAN_FILES) z3-update
+
+# Local addition: refresh the bundled solver/z3 snapshot if the system z3 is newer
+.PHONY: z3-update
+z3-update:
+	-@$(srcdir)/nodist/z3_update $(srcdir)/solver
 
 .PHONY: verilator_exe
 .PHONY: verilator_bin$(EXEEXT)

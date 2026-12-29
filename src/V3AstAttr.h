@@ -1007,6 +1007,7 @@ static constexpr bool validateArgsDescriptor(const char* descrp) {
     macro(COVERGROUP_SELECT_BIN,              "selectBin",              false,  CLEAN,  false,      "r+") \
     macro(COVERGROUP_SELECT_DIM,              "selectDim",              false,  CLEAN,  false,      "r+") \
     macro(COVERGROUP_SELECT_DIM_END,          "selectDimEnd",           false,  CLEAN,  false,      "") \
+    macro(COVERGROUP_SELECT_NONE,             "selectNone",             false,  CLEAN,  false,      "") \
     macro(COVERGROUP_SELECT_OR,               "selectOr",               false,  CLEAN,  false,      "") \
     macro(COVERGROUP_SELECT_RANGE,            "selectRange",            false,  CLEAN,  false,      "rr") \
     macro(COVERGROUP_SELECT_RANGE_W,          "selectRangeW",           false,  CLEAN,  false,      "rr") \

@@ -7109,9 +7109,13 @@ covergroup_declaration<nodep>:  // ==IEEE: covergroup_declaration
         |        yCOVERGROUP yEXTENDS idAny ';'
         /*cont*/     coverage_spec_or_optionListE
         /*cont*/ yENDGROUP endLabelE
-                        { $$ = nullptr;
-                          BBUNSUP($1, "Unsupported: covergroup inheritance (extends)");
-                          DEL($5); }
+                        { // IEEE 1800-2023 19.4.1: completed from the base class (V3LinkParse)
+                          AstCovergroup* const cgp
+                              = new AstCovergroup{$<fl>1, *$3, nullptr, nullptr, $5, nullptr};
+                          cgp->isExtends(true);
+                          $$ = cgp;
+                          PARSEP->importIfInStd($<fl>1, "std");
+                          GRAMMARP->endLabel($<fl>7, $$, $7); }
         ;
 
 cgPortListE<nodep>:
@@ -7464,25 +7468,17 @@ trans_range_listNonExpr<nodep>:  // IEEE: trans_range_list excluding a single ex
         // A range, list, or repetition distinguishes this from a parenthesized set expression.
                 covergroup_range_listNonExpr            { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::NONE}; }
         |       trans_item yP_BRASTAR cgexpr ']'
-                        { $$ = nullptr; BBCOVERIGN($<fl>2, "Unsupported: '[*]' in cover transition"); DEL($1, $3); }
+                        { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::CONSEC, $3}; }
         |       trans_item yP_BRASTAR cgexpr ':' cgexpr ']'
-                        { $$ = nullptr; BBCOVERIGN($<fl>2, "Unsupported: '[*]' in cover transition"); DEL($1, $3, $5); }
+                        { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::CONSEC, $3, $5}; }
         |       trans_item yP_BRAMINUSGT cgexpr ']'
-                        {
-                            BBCOVERIGN($<fl>2, "Unsupported: '[->' in cover transition");
-                            DEL($3);
-                            $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::GOTO};
-                        }
+                        { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::GOTO, $3}; }
         |       trans_item yP_BRAMINUSGT cgexpr ':' cgexpr ']'
-                        { $$ = nullptr; BBCOVERIGN($<fl>2, "Unsupported: '[->' in cover transition"); DEL($1, $3, $5); }
+                        { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::GOTO, $3, $5}; }
         |       trans_item yP_BRAEQ cgexpr ']'
-                        {
-                            BBCOVERIGN($<fl>2, "Unsupported: '[=]' in cover transition");
-                            DEL($3);
-                            $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::NONCONS};
-                        }
+                        { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::NONCONS, $3}; }
         |       trans_item yP_BRAEQ cgexpr ':' cgexpr ']'
-                        { $$ = nullptr; BBCOVERIGN($<fl>2, "Unsupported: '[=]' in cover transition"); DEL($1, $3, $5); }
+                        { $$ = new AstCoverTransItem{$<fl>1, $1, VTransRepType::NONCONS, $3, $5}; }
         ;
 
 trans_item<nodep>:  // ==IEEE: range_list (returns range list node)
@@ -7572,8 +7568,7 @@ cross_body_itemList<nodep>:  // IEEE: part of cross_body
         ;
 
 cross_body_item<nodep>:  // ==IEEE: cross_body_item
-                function_declaration
-                        { $$ = nullptr; BBCOVERIGN($1->fileline(), "Unsupported: 'function' in coverage cross body"); DEL($1); }
+                function_declaration                    { $$ = $1; }
         //                      // IEEE: bins_selection_or_option
         |       coverage_option ';'                     { $$ = $1; }
         //                      // IEEE: bins_selection
@@ -7636,8 +7631,9 @@ select_expression_r<nodep>:
         //                      // IEEE: cross_set_expression [ yMATCHES integer_covergroup_expression ]
         //UNSUP  cgexpr    {..}
         //UNSUP                 // Below are all removed
+        //                      // A function returning CrossQueueType (IEEE 1800-2023 19.6.1.4)
         |       idAny '(' list_of_argumentsE ')'
-                        { $$ = nullptr; BBCOVERIGN($<fl>1, "Unsupported: function call in coverage select expression"); DEL($3); }
+                        { $$ = new AstFuncRef{$<fl>1, *$1, $3}; }
         //UNSUP                 // Above are all removed, replace with:
         ;
 

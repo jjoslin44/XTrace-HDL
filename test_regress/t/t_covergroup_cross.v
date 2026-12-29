@@ -115,9 +115,8 @@ module t;
     addr_cmd_unsup: cross cp_addr, cp_cmd{
       option.per_instance = 1;  // unsupported for cross - expect COVERIGN warning
     }
-    // Non-standard hierarchical reference as a cross item (an implicit coverpoint):
-    // accepted with NONSTD, but implicit coverpoints are unsupported so the whole
-    // cross is dropped (COVERIGN, suppressed here) - it contributes no bins.
+    // Non-standard hierarchical reference as a cross item: accepted with NONSTD, of an
+    // implicit coverpoint with automatic bins
     /* verilator lint_off NONSTD */
     cross_hier: cross cp_addr, s_cfg.m_p;
     /* verilator lint_on NONSTD */
@@ -441,14 +440,15 @@ module t;
     `checkr(cg_goal_inst.get_inst_coverage(), (100.0 + 100.0 + 50.0) / 3);
 
     // Sample cg_unsup_cross_opt
-    // cg_unsup_cross_opt: 2 of 4 cross bins hit; the dropped cross contributes nothing
+    // cg_unsup_cross_opt: 2 of 4 cross bins hit; the implicit coverpoint of s_cfg.m_p 1 of 2
+    // bins, and cross_hier 2 of 4
     addr = 0;
     cmd = 0;
     cg_unsup_cross_opt_inst.sample();  // addr0 x read
     addr = 1;
     cmd = 1;
     cg_unsup_cross_opt_inst.sample();  // addr1 x write
-    `checkr(cg_unsup_cross_opt_inst.get_inst_coverage(), (100.0 + 100.0 + 50.0) / 3);
+    `checkr(cg_unsup_cross_opt_inst.get_inst_coverage(), (100.0 + 100.0 + 50.0 + 50.0 + 50.0) / 5);
 
     // Sample cg_unnamed_cross
     // cg_unnamed_cross: 2 of 4 cross bins hit

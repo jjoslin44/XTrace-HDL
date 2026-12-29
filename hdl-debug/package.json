@@ -1,0 +1,334 @@
+{
+  "name": "hdl-debug",
+  "displayName": "HDL Debug",
+  "description": "Design hierarchy, driver/load tracing and source-to-wave cross-probing for SystemVerilog, built on Verilator, with waves in VaporView or GTKWave",
+  "publisher": "local",
+  "version": "0.3.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.86.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Other"
+  ],
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/hdl-debug.json",
+    "onLanguage:verilog",
+    "onLanguage:systemverilog"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "hdlDebug",
+          "title": "HDL Debug",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "hdlDebug": [
+        {
+          "id": "hdlDebug.hierarchy",
+          "name": "Hierarchy"
+        },
+        {
+          "id": "hdlDebug.signals",
+          "name": "Signals"
+        },
+        {
+          "id": "hdlDebug.trace",
+          "name": "Trace"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "hdlDebug.hierarchy",
+        "contents": "No design loaded.\n[Load Design](command:hdlDebug.loadDesign)\nA design is described by an hdl-debug.json file: its top module, source files and waveform."
+      },
+      {
+        "view": "hdlDebug.trace",
+        "contents": "Right-click a signal in the source or the Signals view and choose Trace Drivers or Trace Loads."
+      }
+    ],
+    "commands": [
+      {
+        "command": "hdlDebug.loadDesign",
+        "title": "Load Design",
+        "category": "HDL Debug",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "hdlDebug.reloadDesign",
+        "title": "Reload Design",
+        "category": "HDL Debug",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "hdlDebug.openWaves",
+        "title": "Open Waves",
+        "category": "HDL Debug",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "hdlDebug.reloadWaves",
+        "title": "Reload Waves",
+        "category": "HDL Debug"
+      },
+      {
+        "command": "hdlDebug.addToWaves",
+        "title": "Add to Waves",
+        "category": "HDL Debug",
+        "icon": "$(add)"
+      },
+      {
+        "command": "hdlDebug.traceDrivers",
+        "title": "Trace Drivers",
+        "category": "HDL Debug",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "hdlDebug.traceLoads",
+        "title": "Trace Loads",
+        "category": "HDL Debug",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "hdlDebug.setScope",
+        "title": "Set as Scope",
+        "category": "HDL Debug",
+        "icon": "$(target)"
+      },
+      {
+        "command": "hdlDebug.chooseScope",
+        "title": "Choose Scope",
+        "category": "HDL Debug"
+      },
+      {
+        "command": "hdlDebug.addInstanceSignals",
+        "title": "Add All Signals to Waves",
+        "category": "HDL Debug",
+        "icon": "$(add)"
+      },
+      {
+        "command": "hdlDebug.toggleInlineValues",
+        "title": "Toggle Inline Values",
+        "category": "HDL Debug"
+      },
+      {
+        "command": "hdlDebug.retrace",
+        "title": "Retrace at Cursor",
+        "category": "HDL Debug",
+        "icon": "$(history)"
+      },
+      {
+        "command": "hdlDebug.showTimeInWaves",
+        "title": "Show This Change in Waves",
+        "category": "HDL Debug",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "hdlDebug.terminalBesideWaves",
+        "title": "Terminal Beside Waves",
+        "category": "HDL Debug",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "hdlDebug.toggleWavesMaximized",
+        "title": "Toggle Maximized Waves",
+        "category": "HDL Debug",
+        "icon": "$(screen-full)"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "hdlDebug.addToWaves",
+          "group": "hdlDebug@1",
+          "when": "hdlDebug.designLoaded && resourceExtname =~ /\\.(sv|svh|v|vh)$/"
+        },
+        {
+          "command": "hdlDebug.traceDrivers",
+          "group": "hdlDebug@2",
+          "when": "hdlDebug.designLoaded && resourceExtname =~ /\\.(sv|svh|v|vh)$/"
+        },
+        {
+          "command": "hdlDebug.traceLoads",
+          "group": "hdlDebug@3",
+          "when": "hdlDebug.designLoaded && resourceExtname =~ /\\.(sv|svh|v|vh)$/"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "hdlDebug.openWaves",
+          "when": "view == hdlDebug.hierarchy && hdlDebug.designLoaded",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hdlDebug.reloadDesign",
+          "when": "view == hdlDebug.hierarchy && hdlDebug.designLoaded",
+          "group": "navigation@2"
+        },
+        {
+          "command": "hdlDebug.loadDesign",
+          "when": "view == hdlDebug.hierarchy",
+          "group": "navigation@3"
+        },
+        {
+          "command": "hdlDebug.retrace",
+          "when": "view == hdlDebug.trace",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "hdlDebug.setScope",
+          "when": "viewItem == instance",
+          "group": "inline"
+        },
+        {
+          "command": "hdlDebug.addInstanceSignals",
+          "when": "viewItem == instance",
+          "group": "inline"
+        },
+        {
+          "command": "hdlDebug.addToWaves",
+          "when": "viewItem == signal",
+          "group": "inline@1"
+        },
+        {
+          "command": "hdlDebug.traceDrivers",
+          "when": "viewItem == signal",
+          "group": "inline@2"
+        },
+        {
+          "command": "hdlDebug.traceLoads",
+          "when": "viewItem == signal",
+          "group": "inline@3"
+        },
+        {
+          "command": "hdlDebug.showTimeInWaves",
+          "when": "viewItem == timedSignal",
+          "group": "inline@1"
+        },
+        {
+          "command": "hdlDebug.traceDrivers",
+          "when": "viewItem == timedSignal",
+          "group": "inline@2"
+        },
+        {
+          "command": "hdlDebug.traceLoads",
+          "when": "viewItem == timedSignal",
+          "group": "inline@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "hdlDebug.setScope",
+          "when": "false"
+        },
+        {
+          "command": "hdlDebug.addInstanceSignals",
+          "when": "false"
+        },
+        {
+          "command": "hdlDebug.showTimeInWaves",
+          "when": "false"
+        },
+        {
+          "command": "hdlDebug.terminalBesideWaves",
+          "when": "hdlDebug.designLoaded"
+        },
+        {
+          "command": "hdlDebug.toggleWavesMaximized",
+          "when": "hdlDebug.designLoaded"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "hdlDebug.terminalBesideWaves",
+          "when": "activeCustomEditorId == 'vaporview.waveformViewer' && hdlDebug.wavesOpen",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hdlDebug.toggleWavesMaximized",
+          "when": "activeCustomEditorId == 'vaporview.waveformViewer' && hdlDebug.wavesOpen",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "hdlDebug.addToWaves",
+        "key": "ctrl+alt+w",
+        "when": "editorTextFocus && hdlDebug.designLoaded"
+      },
+      {
+        "command": "hdlDebug.traceDrivers",
+        "key": "ctrl+alt+d",
+        "when": "editorTextFocus && hdlDebug.designLoaded"
+      },
+      {
+        "command": "hdlDebug.traceLoads",
+        "key": "ctrl+alt+l",
+        "when": "editorTextFocus && hdlDebug.designLoaded"
+      },
+      {
+        "command": "hdlDebug.toggleWavesMaximized",
+        "key": "ctrl+alt+j",
+        "when": "hdlDebug.wavesOpen"
+      }
+    ],
+    "configuration": {
+      "title": "HDL Debug",
+      "properties": {
+        "hdlDebug.verilatorPath": {
+          "type": "string",
+          "default": "verilator",
+          "description": "Verilator to export the design with. A project's hdl-debug.json \"verilator\" entry overrides it."
+        },
+        "hdlDebug.waveViewer": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "vaporview",
+            "gtkwave"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "VaporView when it is installed, else GTKWave",
+            "VaporView, in an editor group below the source",
+            "GTKWave, in its own window"
+          ],
+          "description": "Waveform viewer."
+        },
+        "hdlDebug.gtkwavePath": {
+          "type": "string",
+          "default": "gtkwave",
+          "description": "GTKWave executable."
+        },
+        "hdlDebug.fst2vcdPath": {
+          "type": "string",
+          "default": "fst2vcd",
+          "description": "GTKWave's fst2vcd, to read FST dumps shown in VaporView."
+        },
+        "hdlDebug.inlineValues": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show signal values at the waveform cursor at the end of source lines of the current scope."
+        },
+        "hdlDebug.followWaveSelection": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a signal is selected in the waveform viewer, show its declaration in the editor."
+        }
+      }
+    }
+  }
+}

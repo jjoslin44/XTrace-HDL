@@ -2621,8 +2621,20 @@ class WidthVisitor final : public VNVisitor {
         userIterateAndNext(nodep->binsp(), nullptr);
     }
     void visit(AstCoverCrossBin* nodep) override {
-        userIterateAndNext(nodep->selectp(), nullptr);
+        widthCrossSelect(nodep->selectp());
         if (nodep->iffp()) iterateCheckBool(nodep, "iff condition", nodep->iffp(), BOTH);
+    }
+    // A function call of a cross bin selection is self-determined, of CrossQueueType
+    void widthCrossSelect(AstNode* selectp) {
+        if (!selectp) return;
+        if (VN_IS(selectp, FuncRef)) {
+            userIterate(selectp, WidthVP{SELF, BOTH}.p());
+        } else if (AstCoverCrossSelect* const opp = VN_CAST(selectp, CoverCrossSelect)) {
+            widthCrossSelect(opp->lhsp());
+            widthCrossSelect(opp->rhsp());
+        } else {
+            userIterate(selectp, nullptr);
+        }
     }
     void visit(AstCoverpoint* nodep) override {
         // The coverpoint expression is self-determined (IEEE 1800-2023 19.5).  Width it
@@ -2731,7 +2743,7 @@ class WidthVisitor final : public VNVisitor {
         widthCoverFilter(nodep->filterp(), "Bin");
     }
     void visit(AstCoverCrossWith* nodep) override {
-        userIterateAndNext(nodep->selectp(), nullptr);
+        widthCrossSelect(nodep->selectp());
         // Each cross item has the type of its coverpoint (IEEE 1800-2023 19.6.1.3)
         userIterateAndNext(nodep->varsp(), nullptr);
         widthCoverFilter(nodep->filterp(), "Cross bin");
@@ -2769,6 +2781,18 @@ class WidthVisitor final : public VNVisitor {
     void visit(AstCoverTransSet* nodep) override { userIterateAndNext(nodep->itemsp(), m_vup); }
     void visit(AstCoverTransItem* nodep) override {
         widthCovergroupRanges(nodep->valuesp(), m_vup ? m_vup->dtypep()->width() : 0);
+        // Repetition counts are self-determined constants (IEEE 1800-2023 19.5.2.1), which
+        // V3Covergroup checks once folded
+        if (nodep->repMinp()) {
+            userIterateAndNext(nodep->repMinp(), WidthVP{SELF, BOTH}.p());
+            V3Const::constifyEdit(nodep->repMinp());  // repMinp may change
+        }
+        if (VN_IS(nodep->repMaxp(), Unbounded)) {
+            nodep->repMaxp()->dtypeSetInt();  // '[*N:$]'
+        } else if (nodep->repMaxp()) {
+            userIterateAndNext(nodep->repMaxp(), WidthVP{SELF, BOTH}.p());
+            V3Const::constifyEdit(nodep->repMaxp());  // repMaxp may change
+        }
     }
     void visit(AstPow* nodep) override {
         // Pow is special, output sign only depends on LHS sign, but

@@ -411,6 +411,19 @@ void VerilatedFstBuffer::emitDouble(uint32_t code, double newval) {
 }
 
 VL_ATTR_ALWINLINE
+void VerilatedFstBuffer::emitXData(uint32_t code, const EData* valp, const EData* xp, int bits) {
+    VL_DEBUG_IFDEF(assert(m_symbolp[code]););  // LCOV_EXCL_BR_LINE
+    m_owner.emitTimeChangeMaybe();
+    m_xdigits.resize(bits);
+    for (int i = 0; i < bits; ++i) {
+        const EData bit = EData{1} << VL_BITBIT_E(i);
+        m_xdigits[bits - 1 - i]
+            = (xp[VL_BITWORD_E(i)] & bit) ? 'x' : (valp[VL_BITWORD_E(i)] & bit) ? '1' : '0';
+    }
+    m_fst->emitValueChange(m_symbolp[code], m_xdigits.c_str());
+}
+
+VL_ATTR_ALWINLINE
 void VerilatedFstBuffer::emitX(uint32_t code, int bits) {
     VL_DEBUG_IFDEF(assert(m_symbolp[code]););  // LCOV_EXCL_BR_LINE
     m_owner.emitTimeChangeMaybe();

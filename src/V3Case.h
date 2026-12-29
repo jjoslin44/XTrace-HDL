@@ -22,6 +22,7 @@
 
 class AstNetlist;
 class AstGenCase;
+class AstCase;
 
 //============================================================================
 
@@ -29,6 +30,7 @@ class V3Case final {
 public:
     static void caseAll(AstNetlist* nodep) VL_MT_DISABLED;
     static void caseLint(AstGenCase* nodep) VL_MT_DISABLED;
+    static void caseLint(AstCase* nodep) VL_MT_DISABLED;
 };
 
 #endif  // Guard

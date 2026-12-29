@@ -193,6 +193,12 @@ t.cg_unsup_cross_opt.cp_addr.addr0: 1
 t.cg_unsup_cross_opt.cp_addr.addr1: 1
 t.cg_unsup_cross_opt.cp_cmd.read: 1
 t.cg_unsup_cross_opt.cp_cmd.write: 1
+t.cg_unsup_cross_opt.cross_hier.<addr0,auto_0> [cross]: 1
+t.cg_unsup_cross_opt.cross_hier.<addr0,auto_1> [cross]: 0
+t.cg_unsup_cross_opt.cross_hier.<addr1,auto_0> [cross]: 1
+t.cg_unsup_cross_opt.cross_hier.<addr1,auto_1> [cross]: 0
+t.cg_unsup_cross_opt.s_cfg.m_p.auto_0: 2
+t.cg_unsup_cross_opt.s_cfg.m_p.auto_1: 0
 t.cg_wide.cp_cmd.read: 2
 t.cg_wide.cp_cmd.write: 2
 t.cg_wide.cp_wide.hi: 2

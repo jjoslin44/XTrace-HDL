@@ -1,0 +1,6 @@
+{
+  "top": "tb",
+  "sources": ["rtl.sv", "tb.sv"],
+  "wave": "wave.vcd",
+  "verilator": "../../../bin/verilator"
+}

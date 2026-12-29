@@ -96,7 +96,7 @@ template <>
 void VerilatedTrace<VL_SUB_T, VL_BUF_T>::addSignal(const char* namep, const VlRtmdVarType& varType,
                                                    const VlRtmdDataType& dtype,
                                                    const VlRtmdActSet& actSet, const void* datap,
-                                                   uint32_t lsb) VL_MT_UNSAFE {
+                                                   uint32_t lsb, const void* xdatap) VL_MT_UNSAFE {
     const uint32_t bits = dtype.width();
 
     // Aliases of the same value share the same code
@@ -105,8 +105,8 @@ void VerilatedTrace<VL_SUB_T, VL_BUF_T>::addSignal(const char* namep, const VlRt
 
     // If the value is not already in the map, it is a new signal, allocate it
     if (pair.second) {
-        // Need one code per word
-        m_nextCode += VL_WORDS_I(bits);
+        // Need one code per word, and as many again for an X mask
+        m_nextCode += VL_WORDS_I(bits) * (xdatap ? 2 : 1);
         // Need to know max bits for buffer sizing
         m_maxBits = std::max(m_maxBits, bits);
         // Record the value to dump, with the others of the same activity set, stored the same
@@ -125,11 +125,11 @@ void VerilatedTrace<VL_SUB_T, VL_BUF_T>::addSignal(const char* namep, const VlRt
             return fills && lsb % VL_BYTESIZE == 0;
         };
         if (lsb == NOLSB) {
-            groupOf(storage).m_wholes.push_back({datap, code, bits});
+            groupOf(storage).m_wholes.push_back({datap, code, bits, xdatap});
         } else if (sliceIsWhole()) {
             // Dumped as the whole value at the byte holding its lowest bit (little endian)
             const uint8_t* const bytep = static_cast<const uint8_t*>(datap) + lsb / VL_BYTESIZE;
-            groupOf(storage).m_wholes.push_back({bytep, code, bits});
+            groupOf(storage).m_wholes.push_back({bytep, code, bits, nullptr});
         } else {
             const StorageKind valueStorage = VlRtmdDataType::storageKind(m_packedBits);
             groupOf(valueStorage).m_slices.push_back({datap, code, bits, lsb, m_packedBits});
@@ -265,8 +265,11 @@ void VerilatedTrace<VL_SUB_T, VL_BUF_T>::traceInit() VL_MT_UNSAFE {
     // Codes of the value 'i' of a group, the whole values first, then the slices
     const auto valueCodes = [](const Group& group, size_t i) -> uint32_t {
         const size_t nWholes = group.m_wholes.size();
-        return VL_WORDS_I(i < nWholes ? group.m_wholes[i].m_bits
-                                      : group.m_slices[i - nWholes].m_bits);
+        if (i < nWholes) {
+            const Whole& whole = group.m_wholes[i];
+            return VL_WORDS_I(whole.m_bits) * (whole.m_xdatap ? 2 : 1);
+        }
+        return VL_WORDS_I(group.m_slices[i - nWholes].m_bits);
     };
     std::vector<std::pair<VlRtmdActSet, Group>> groupVec;
     m_shards.clear();
@@ -506,6 +509,18 @@ void VerilatedTraceBuffer<VL_BUF_T>::fullWData(uint32_t code, WDataInP newval, i
 }
 
 template <>
+void VerilatedTraceBuffer<VL_BUF_T>::fullXData(uint32_t code, const EData* valp, const EData* xp,
+                                              int bits) {
+    const int words = VL_WORDS_I(bits);
+    uint32_t* const oldp = m_sigs_oldvalp + code;
+    for (int i = 0; i < words; ++i) {
+        oldp[i] = valp[i];
+        oldp[words + i] = xp[i];
+    }
+    emitXData(code, valp, xp, bits);
+}
+
+template <>
 void VerilatedTraceBuffer<VL_BUF_T>::fullDouble(uint32_t code, double newval) {
     std::memcpy(m_sigs_oldvalp + code, &newval, sizeof(newval));
     // cppcheck-suppress invalidPointerCast
@@ -670,9 +685,51 @@ void VerilatedTrace<VL_SUB_T, VL_BUF_T>::dumpGroupSlices(Buffer* bufp, const Gro
 
 template <>
 template <bool T_Full, VlRtmdDataType::StorageKind T_Storage>
-void VerilatedTrace<VL_SUB_T, VL_BUF_T>::dumpGroupWholes(Buffer* bufp,
-                                                         const Group& group) VL_MT_UNSAFE {
+void VerilatedTrace<VL_SUB_T, VL_BUF_T>::dumpValueX(Buffer* bufp, const Whole& whole,
+                                                    EData* wideSlicep) VL_MT_UNSAFE {
+    // Value bits under X are don't-care: cleared, so they neither show nor count as changes
+    const int bits = static_cast<int>(whole.m_bits);
+    const EData* xp;
+    const EData* valp;
+    EData narrow[4];  // Value, then mask, of a value no wider than a quadword
+    if VL_CONSTEXPR_CXX17 (T_Storage == StorageKind::WDATA) {
+        const EData* const datap = static_cast<const EData*>(whole.m_datap);
+        xp = static_cast<const EData*>(whole.m_xdatap);
+        for (int i = 0; i < VL_WORDS_I(bits); ++i) wideSlicep[i] = datap[i] & ~xp[i];
+        valp = wideSlicep;
+    } else {
+        constexpr size_t bytes = T_Storage == StorageKind::CDATA   ? sizeof(CData)
+                                 : T_Storage == StorageKind::SDATA ? sizeof(SData)
+                                 : T_Storage == StorageKind::IDATA ? sizeof(IData)
+                                                                   : sizeof(QData);
+        QData val = 0;
+        QData x = 0;
+        std::memcpy(&val, whole.m_datap, bytes);  // Little endian, as in addSignal
+        std::memcpy(&x, whole.m_xdatap, bytes);
+        val &= ~x;
+        narrow[0] = static_cast<EData>(val);
+        narrow[1] = static_cast<EData>(val >> VL_EDATASIZE);
+        narrow[2] = static_cast<EData>(x);
+        narrow[3] = static_cast<EData>(x >> VL_EDATASIZE);
+        valp = narrow;
+        xp = narrow + 2;
+    }
+    if VL_CONSTEXPR_CXX17 (T_Full) {
+        bufp->fullXData(whole.m_code, valp, xp, bits);
+    } else {
+        bufp->chgXData(whole.m_code, valp, xp, bits);
+    }
+}
+
+template <>
+template <bool T_Full, VlRtmdDataType::StorageKind T_Storage>
+void VerilatedTrace<VL_SUB_T, VL_BUF_T>::dumpGroupWholes(Buffer* bufp, const Group& group,
+                                                         EData* wideSlicep) VL_MT_UNSAFE {
     for (const Whole& whole : group.m_wholes) {
+        if (VL_UNLIKELY(whole.m_xdatap)) {
+            dumpValueX<T_Full, T_Storage>(bufp, whole, wideSlicep);
+            continue;
+        }
         dumpValue<T_Full, T_Storage>(bufp, whole.m_code, whole.m_datap,
                                      static_cast<int>(whole.m_bits));
     }
@@ -686,27 +743,27 @@ void VerilatedTrace<VL_SUB_T, VL_BUF_T>::dumpGroupDispatch(Buffer* bufp, const G
     // slices.
     switch (group.m_storage) {
     case StorageKind::CDATA:
-        dumpGroupWholes<T_Full, StorageKind::CDATA>(bufp, group);
+        dumpGroupWholes<T_Full, StorageKind::CDATA>(bufp, group, wideSlicep);
         dumpGroupSlices<T_Full, StorageKind::CDATA>(bufp, group, wideSlicep);
         break;
     case StorageKind::SDATA:
-        dumpGroupWholes<T_Full, StorageKind::SDATA>(bufp, group);
+        dumpGroupWholes<T_Full, StorageKind::SDATA>(bufp, group, wideSlicep);
         dumpGroupSlices<T_Full, StorageKind::SDATA>(bufp, group, wideSlicep);
         break;
     case StorageKind::IDATA:
-        dumpGroupWholes<T_Full, StorageKind::IDATA>(bufp, group);
+        dumpGroupWholes<T_Full, StorageKind::IDATA>(bufp, group, wideSlicep);
         dumpGroupSlices<T_Full, StorageKind::IDATA>(bufp, group, wideSlicep);
         break;
     case StorageKind::QDATA:
-        dumpGroupWholes<T_Full, StorageKind::QDATA>(bufp, group);
+        dumpGroupWholes<T_Full, StorageKind::QDATA>(bufp, group, wideSlicep);
         dumpGroupSlices<T_Full, StorageKind::QDATA>(bufp, group, wideSlicep);
         break;
     case StorageKind::WDATA:
-        dumpGroupWholes<T_Full, StorageKind::WDATA>(bufp, group);
+        dumpGroupWholes<T_Full, StorageKind::WDATA>(bufp, group, wideSlicep);
         dumpGroupSlices<T_Full, StorageKind::WDATA>(bufp, group, wideSlicep);
         break;
-    case StorageKind::DOUBLE: dumpGroupWholes<T_Full, StorageKind::DOUBLE>(bufp, group); break;
-    case StorageKind::EVENT: dumpGroupWholes<T_Full, StorageKind::EVENT>(bufp, group); break;
+    case StorageKind::DOUBLE: dumpGroupWholes<T_Full, StorageKind::DOUBLE>(bufp, group, wideSlicep); break;
+    case StorageKind::EVENT: dumpGroupWholes<T_Full, StorageKind::EVENT>(bufp, group, wideSlicep); break;
     }
 }
 

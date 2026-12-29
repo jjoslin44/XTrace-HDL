@@ -1318,3 +1318,7 @@ void V3Case::caseLint(AstGenCase* nodep) {
     UINFO(4, __FUNCTION__ << ": ");
     CaseLintVisitor::apply(nodep);
 }
+void V3Case::caseLint(AstCase* nodep) {
+    UINFO(4, __FUNCTION__ << ": ");
+    CaseLintVisitor::apply(nodep);
+}

@@ -573,8 +573,10 @@ class FunctionalCoverageVisitor final : public VNVisitor {
                     inputs[crossp].push_back(point->second);
                 }
             }
-            // The values of a filter's bin tuples are known when the covergroup is constructed
-            if (crossp->exists([](const AstCoverCrossWith*) { return true; })) {
+            // The values of a filter's bin tuples are known when the covergroup is constructed,
+            // as are those a function selects
+            if (crossp->exists([](const AstCoverCrossWith*) { return true; })
+                || selectsByFunction(crossp)) {
                 m_runtimeCrosses.emplace(crossp);
                 pending.push_back(crossp);
             }
@@ -2515,7 +2517,9 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         // unit page).  No-ops when --protect-ids is off.
         const bool prot = v3Global.opt.protectIds();
         const std::string hier
-            = VIdProtect::protectWordsIf(m_covergroupName + "." + coverpointp->name(), prot);
+            = VIdProtect::protectWordsIf(
+                m_covergroupName + "." + VString::replaceSubstr(coverpointp->name(), "__DOT__", "."),
+                prot);  // An implicit coverpoint of a dotted cross item reads as the item
         m_constructorp->addStmtsp(
             itemCall(fl, cpVarp, VCMethod::COVERGROUP_INIT,
                      {ctext(fl, quoted(hier)), cnum(fl, static_cast<uint32_t>(atLeastValue)),
@@ -2712,6 +2716,171 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         return true;
     }
 
+    // A transition sequence with repetitions (IEEE 1800-2023 19.5.2.1), as a Glushkov automaton:
+    // each position consumes one sample, of an item's values or, waiting in a goto or
+    // nonconsecutive repetition, of any other value.  A fragment is a run of positions, those
+    // that may consume its first and its last sample, and whether it may consume none.
+    struct TransPosition final {
+        AstCoverTransItem* itemp;
+        bool negate;  // Consumes a sample not of the item's values
+    };
+    struct TransFrag final {
+        std::vector<int> first;
+        std::vector<int> last;
+        bool nullable = true;
+    };
+    struct TransNfa final {
+        std::vector<TransPosition> positions;
+        std::vector<std::set<int>> preds;  // Positions that may consume the sample before
+        TransFrag atom(AstCoverTransItem* itemp, bool negate) {
+            const int pos = static_cast<int>(positions.size());
+            positions.push_back({itemp, negate});
+            preds.emplace_back();
+            return {{pos}, {pos}, false};
+        }
+        TransFrag cat(const TransFrag& a, const TransFrag& b) {
+            for (const int l : a.last)
+                for (const int f : b.first) preds[f].insert(l);
+            TransFrag r;
+            r.first = a.first;
+            if (a.nullable) r.first.insert(r.first.end(), b.first.begin(), b.first.end());
+            r.last = b.last;
+            if (b.nullable) r.last.insert(r.last.end(), a.last.begin(), a.last.end());
+            r.nullable = a.nullable && b.nullable;
+            return r;
+        }
+        TransFrag star(TransFrag a) {
+            for (const int l : a.last)
+                for (const int f : a.first) preds[f].insert(l);
+            a.nullable = true;
+            return a;
+        }
+        // From 'min' to 'max' (or unbounded) repetitions of the fragment 'make' builds; the
+        // optional ones nest, so that only the last of them precedes what follows
+        template <typename T_Make>
+        TransFrag repeat(T_Make make, uint32_t min, uint32_t max, bool unbounded) {
+            TransFrag r;
+            for (uint32_t i = 0; i < min; ++i) r = cat(r, make());
+            if (unbounded) return cat(r, star(make()));
+            TransFrag tail;
+            for (uint32_t i = min; i < max; ++i) {
+                tail = cat(make(), tail);
+                tail.nullable = true;
+            }
+            return cat(r, tail);
+        }
+    };
+
+    // Positions an item's repetition expands to, which bounds the generated matching
+    static constexpr uint32_t TRANS_MAX_POSITIONS = 1024;
+
+    // Resolve a repetition count to 'value', or report it and return false
+    static bool transRepCount(AstNodeExpr* countp, uint32_t& value) {
+        const AstConst* const constp = VN_CAST(countp, Const);
+        if (!constp || constp->num().isFourState() || constp->num().isNegative()) {
+            countp->v3error("Transition repetition count must be a non-negative constant "
+                            "(IEEE 1800-2023 19.5.2.1)");
+            return false;
+        }
+        if (!constp->num().fitsInUInt() || constp->num().toUInt() > TRANS_MAX_POSITIONS) {
+            countp->v3warn(COVERIGN, "Unsupported: transition repetition count over "
+                                         << TRANS_MAX_POSITIONS);
+            return false;
+        }
+        value = constp->num().toUInt();
+        return true;
+    }
+
+    // Build the automaton of a sequence; false if a repetition was reported
+    static bool buildTransNfa(const std::vector<AstCoverTransItem*>& items, TransNfa& nfa,
+                              TransFrag& seq) {
+        for (AstCoverTransItem* const itemp : items) {
+            if (itemp->repType() == VTransRepType::NONE) {
+                seq = nfa.cat(seq, nfa.atom(itemp, false));
+                continue;
+            }
+            uint32_t min = 0;
+            if (!transRepCount(itemp->repMinp(), min)) return false;
+            uint32_t max = min;
+            const bool unbounded = VN_IS(itemp->repMaxp(), Unbounded);
+            if (itemp->repMaxp() && !unbounded) {
+                if (!transRepCount(itemp->repMaxp(), max)) return false;
+                if (max < min) {
+                    itemp->repMaxp()->v3error("Transition repetition range maximum "
+                                              << max << " is less than its minimum " << min);
+                    return false;
+                }
+            }
+            // A goto repetition waits through other values for each of its own
+            const auto value = [&]() { return nfa.atom(itemp, false); };
+            const auto gotoOne
+                = [&]() { return nfa.cat(nfa.star(nfa.atom(itemp, true)), nfa.atom(itemp, false)); };
+            TransFrag frag;
+            if (itemp->repType() == VTransRepType::CONSEC) {
+                frag = nfa.repeat(value, min, max, unbounded);
+            } else {
+                frag = nfa.repeat(gotoOne, min, max, unbounded);
+                // A nonconsecutive repetition also waits after its last value
+                if (itemp->repType() == VTransRepType::NONCONS)
+                    frag = nfa.cat(frag, nfa.star(nfa.atom(itemp, true)));
+            }
+            seq = nfa.cat(seq, frag);
+            if (nfa.positions.size() > TRANS_MAX_POSITIONS) {
+                itemp->v3warn(COVERIGN, "Unsupported: transition with repetitions of more than "
+                                            << TRANS_MAX_POSITIONS << " states");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Generate the matching of a sequence with repetitions (see generateSingleTransitionCode).
+    // Bit p of the state is set when the last sample was consumed at position p of a partial
+    // match; a sample may start a match at a first position of the sequence, and completes one
+    // at a last position.  A match of no samples, of only optional repetitions, is no hit.
+    void generateRepetitionTransitionCode(AstCoverpoint* coverpointp, AstCoverBin* binp,
+                                          AstNodeExpr* exprp, AstVar* hitVarp,
+                                          const std::vector<AstCoverTransItem*>& items) {
+        TransNfa nfa;
+        TransFrag seq;
+        if (!buildTransNfa(items, nfa, seq)) return;
+        if (seq.first.empty()) return;  // Every item repeats zero times
+        FileLine* const fl = binp->fileline();
+        const int width = static_cast<int>(nfa.positions.size());
+        AstVar* const stateVarp = createSequenceStateVar(coverpointp, binp, width);
+        const std::set<int> firsts{seq.first.begin(), seq.first.end()};
+        AstNodeExpr* nextp = nullptr;
+        for (int p = 0; p < width; ++p) {
+            const TransPosition& pos = nfa.positions[p];
+            AstNodeExpr* condp = buildTransitionItemCondition(binp, pos.itemp, exprp);
+            if (pos.negate) condp = new AstLogNot{fl, condp};
+            if (!firsts.count(p)) {
+                AstNodeExpr* enablep = nullptr;
+                for (const int q : nfa.preds[p]) {
+                    AstNodeExpr* const bitp
+                        = new AstSel{fl, new AstVarRef{fl, stateVarp, VAccess::READ}, q, 1};
+                    enablep = enablep ? new AstLogOr{fl, enablep, bitp} : bitp;
+                }
+                if (enablep) {
+                    condp = new AstLogAnd{fl, enablep, condp};
+                } else {  // Unreachable, as a goto wait whose repetition is never entered
+                    VL_DO_DANGLING(condp->deleteTree(), condp);
+                    condp = new AstConst{fl, AstConst::BitFalse{}};
+                }
+            }
+            nextp = nextp ? new AstConcat{fl, condp, nextp} : condp;
+        }
+        addSampleStmt(new AstAssign{fl, new AstVarRef{fl, stateVarp, VAccess::WRITE}, nextp});
+        V3Number lastMask{binp, width, 0};
+        for (const int l : seq.last) lastMask.setBit(l, 1);
+        addSampleStmt(new AstIf{
+            fl,
+            new AstRedOr{fl, new AstAnd{fl, new AstVarRef{fl, stateVarp, VAccess::READ},
+                                        new AstConst{fl, lastMask}}},
+            new AstAssign{fl, new AstVarRef{fl, hitVarp, VAccess::WRITE},
+                          new AstConst{fl, AstConst::BitTrue{}}}});
+    }
+
     // Generate the matching of one sequence of a transition bin (see generateTransitionBin),
     // setting hitVarp when the sample completes it.  Matches may overlap, and each counts
     // (IEEE 1800-2023 19.5.2), so the state holds every partial match: bit k is set when the
@@ -2734,6 +2903,13 @@ class FunctionalCoverageVisitor final : public VNVisitor {
         if (items.empty()) {
             binp->v3error("Transition set without items");
             return;
+        }
+
+        for (const AstCoverTransItem* const itemp : items) {
+            if (itemp->repType() != VTransRepType::NONE) {
+                generateRepetitionTransitionCode(coverpointp, binp, exprp, hitVarp, items);
+                return;
+            }
         }
 
         if (items.size() == 1) {
@@ -2888,6 +3064,10 @@ class FunctionalCoverageVisitor final : public VNVisitor {
                 holds
                     = !resolveValue(valuep, exprp, true, false, range) || !crossRangeEmpty(range);
                 if (holds) break;
+            }
+            if (!holds && itemp->repType() != VTransRepType::NONE) {
+                const AstConst* const minp = VN_CAST(itemp->repMinp(), Const);
+                holds = !minp || minp->num().isEqZero();  // Unresolved counts are reported later
             }
             if (!holds) {
                 possible = false;
@@ -3567,6 +3747,106 @@ class FunctionalCoverageVisitor final : public VNVisitor {
             itemCall(fl, cxp, VCMethod::COVERGROUP_CROSS_WITH_END)->makeStmt());
     }
 
+    // Whether a selection, of a cross bin, calls a function
+    static bool selectionCalls(const AstNode* nodep) {
+        if (!nodep) return false;
+        if (VN_IS(nodep, FuncRef)) return true;
+        if (const AstCoverCrossSelect* const opp = VN_CAST(nodep, CoverCrossSelect)) {
+            return selectionCalls(opp->lhsp()) || selectionCalls(opp->rhsp());
+        }
+        if (const AstCoverCrossWith* const withp = VN_CAST(nodep, CoverCrossWith)) {
+            return selectionCalls(withp->selectp());
+        }
+        return false;
+    }
+    static bool selectsByFunction(const AstCoverCross* crossp) {
+        for (const AstNode* const itemp : crossp->binspList()) {
+            const AstCoverCrossBin* const binp = VN_CAST(itemp, CoverCrossBin);
+            if (binp && selectionCalls(binp->selectp())) return true;
+        }
+        return false;
+    }
+
+    // Select the bin tuples of the value tuples a function returns, in a CrossQueueType: each
+    // the bins of its values, as 'binsof(<item>) intersect {<value>}' of every item would
+    // (IEEE 1800-2023 19.6.1.4)
+    bool generateFunctionSelection(AstFuncRef* callp, AstVar* cxp, uint32_t dims) {
+        FileLine* const fl = callp->fileline();
+        const AstQueueDType* const queuep = VN_CAST(callp->dtypep()->skipRefp(), QueueDType);
+        const AstStructDType* const structp
+            = queuep ? VN_CAST(queuep->subDTypep()->skipRefp(), StructDType) : nullptr;
+        std::vector<AstMemberDType*> members;
+        if (structp) {
+            for (AstMemberDType* memberp = structp->membersp(); memberp;
+                 memberp = VN_AS(memberp->nextp(), MemberDType)) {
+                members.push_back(memberp);
+            }
+        }
+        if (!structp || structp->packed() || members.size() != dims) {
+            callp->v3error("A function selecting cross bins returns CrossQueueType"
+                           " (IEEE 1800-2023 19.6.1.4)");
+            return false;
+        }
+        for (const AstMemberDType* const memberp : members) {
+            if (!memberp->dtypep()->skipRefp()->isIntegralOrPacked() || memberp->width() > 64) {
+                callp->v3warn(COVERIGN, "Unsupported: cross bins of a function, of a cross of "
+                                        "a coverpoint not integral of up to 64 bits");
+                return false;
+            }
+        }
+        const string prefix = m_sizedNames.get("__Vcxq");
+        AstVar* const queueVarp
+            = new AstVar{fl, VVarType::BLOCKTEMP, prefix + "_q", callp->dtypep()};
+        queueVarp->funcLocal(true);
+        m_constructorp->addDeclsp(queueVarp);
+        AstVar* const indexVarp
+            = new AstVar{fl, VVarType::BLOCKTEMP, prefix + "_i", callp->findUInt32DType()};
+        indexVarp->funcLocal(true);
+        m_constructorp->addDeclsp(indexVarp);
+        m_constructorp->addStmtsp(new AstAssign{
+            fl, new AstVarRef{fl, queueVarp, VAccess::WRITE}, callp->unlinkFrBack()});
+        m_constructorp->addStmtsp(
+            itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_NONE)->makeStmt());
+        m_constructorp->addStmtsp(
+            new AstAssign{fl, new AstVarRef{fl, indexVarp, VAccess::WRITE},
+                          cnum(fl, 0)});
+        AstLoop* const loopp = new AstLoop{fl};
+        AstCMethodHard* const sizep = new AstCMethodHard{
+            fl, new AstVarRef{fl, queueVarp, VAccess::READ}, VCMethod::DYN_SIZE};
+        sizep->dtypeSetUInt32();
+        loopp->addStmtsp(new AstLoopTest{
+            fl, loopp, new AstLt{fl, new AstVarRef{fl, indexVarp, VAccess::READ}, sizep}});
+        for (uint32_t dim = 0; dim < dims; ++dim) {
+            loopp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_DIM,
+                                      {cnum(fl, dim), cnum(fl, 0), cnum(fl, UINT32_MAX),
+                                       cnum(fl, 0), cnum(fl, 1)})
+                                 ->makeStmt());
+            const auto valuep = [&]() {
+                AstQueueSel* const selp
+                    = new AstQueueSel{fl, new AstVarRef{fl, queueVarp, VAccess::READ},
+                                      new AstVarRef{fl, indexVarp, VAccess::READ}};
+                selp->dtypep(queuep->subDTypep());
+                AstStructSel* const memberSelp = new AstStructSel{fl, selp, members[dim]};
+                memberSelp->dtypep(members[dim]->dtypep());
+                return memberSelp;
+            };
+            loopp->addStmtsp(
+                itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_RANGE, {valuep(), valuep()})
+                    ->makeStmt());
+            loopp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_DIM_END)->makeStmt());
+        }
+        for (uint32_t dim = 1; dim < dims; ++dim) {
+            loopp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_AND)->makeStmt());
+        }
+        loopp->addStmtsp(itemCall(fl, cxp, VCMethod::COVERGROUP_SELECT_OR)->makeStmt());
+        AstAdd* const incp = new AstAdd{fl, new AstVarRef{fl, indexVarp, VAccess::READ},
+                                        cnum(fl, 1)};
+        incp->dtypeFrom(indexVarp);
+        loopp->addStmtsp(new AstAssign{fl, new AstVarRef{fl, indexVarp, VAccess::WRITE}, incp});
+        m_constructorp->addStmtsp(loopp);
+        return true;
+    }
+
     bool generateRuntimeSelection(AstNode* nodep, const AstCoverCrossBin* binp,
                                   AstCoverCross* crossp, AstVar* cxp,
                                   const std::vector<AstVar*>& cpVars,
@@ -3603,6 +3883,9 @@ class FunctionalCoverageVisitor final : public VNVisitor {
             generateCrossFilter(withp, reads, binp, crossp, cxp, dimensions,
                                 static_cast<uint32_t>(cpVars.size()));
             return true;
+        }
+        if (AstFuncRef* const callp = VN_CAST(nodep, FuncRef)) {
+            return generateFunctionSelection(callp, cxp, static_cast<uint32_t>(cpVars.size()));
         }
         AstCoverBinsof* const selectp = VN_AS(nodep, CoverBinsof);
         const CrossBinsofTarget target = resolveBinsofTarget(selectp, crossp, cpVars, dimensions);

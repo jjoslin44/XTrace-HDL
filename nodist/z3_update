@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# DESCRIPTION: Verilator: Refresh the bundled z3 solver snapshot from the system z3
+#
+# Local addition.  The bundled snapshot is solver/z3, with its version in solver/z3.version;
+# Verilator is configured with --with-solver="<root>/solver/z3 --in", so models run it by
+# absolute path.  If the system z3 (as apt updates it) is newer than the snapshot, copy it
+# over the snapshot, keeping the old one as solver/z3.prev.  Never downgrades.  Run from
+# 'make' and 'make install' (target z3-update), or by hand.
+#
+# Usage: nodist/z3_update [solver_dir]
+
+set -u
+dir="${1:-$(cd "$(dirname "$0")/.." && pwd)/solver}"
+snap="$dir/z3"
+verfile="$dir/z3.version"
+
+msg() { echo "z3-update: $*"; }
+
+z3_version() {  # Print the X.Y.Z version of the z3 binary $1, or nothing
+    "$1" --version 2>/dev/null | sed -n 's/^Z3 version \([0-9][0-9.]*\).*/\1/p'
+}
+
+# The snapshot is in use only if solver/ exists; otherwise there is nothing to maintain
+[ -d "$dir" ] || exit 0
+
+snap_ver=""
+if [ -x "$snap" ]; then
+    snap_ver="$(cat "$verfile" 2>/dev/null)"
+    [ -n "$snap_ver" ] || snap_ver="$(z3_version "$snap")"
+fi
+
+sys="$(command -v z3 2>/dev/null)"
+if [ -z "$sys" ] || [ "$(realpath "$sys")" = "$(realpath "$snap" 2>/dev/null)" ]; then
+    [ -n "$snap_ver" ] || msg "WARNING: no bundled z3 in $dir and no system z3 to copy"
+    exit 0
+fi
+sys_ver="$(z3_version "$sys")"
+if [ -z "$sys_ver" ]; then
+    msg "WARNING: cannot read the version of $sys; snapshot ${snap_ver:-missing} kept"
+    exit 0
+fi
+
+# Current if the snapshot's version sorts at or after the system's
+if [ -n "$snap_ver" ] \
+    && [ "$(printf '%s\n%s\n' "$sys_ver" "$snap_ver" | sort -V | tail -n1)" = "$snap_ver" ]; then
+    [ -f "$verfile" ] || echo "$snap_ver" > "$verfile"
+    msg "bundled z3 $snap_ver is current (system z3 $sys_ver)"
+    exit 0
+fi
+
+# A copy runs from anywhere only if z3 is linked in, not loaded from a libz3 shared library
+if ldd "$sys" 2>/dev/null | grep -q 'libz3'; then
+    msg "WARNING: system z3 $sys_ver loads libz3 dynamically, so a copy would not run" \
+        "on its own; snapshot ${snap_ver:-missing} kept"
+    exit 0
+fi
+
+cp -p "$sys" "$snap.tmp" || exit 1
+if [ "$(z3_version "$snap.tmp")" != "$sys_ver" ]; then
+    rm -f "$snap.tmp"
+    msg "WARNING: copy of $sys does not run; snapshot ${snap_ver:-missing} kept"
+    exit 0
+fi
+if [ -x "$snap" ]; then
+    mv -f "$snap" "$snap.prev"
+    echo "$snap_ver" > "$verfile.prev"
+fi
+mv -f "$snap.tmp" "$snap"
+echo "$sys_ver" > "$verfile"
+for lic in /usr/share/doc/z3/copyright /usr/share/doc/libz3-4/copyright; do
+    [ -f "$lic" ] && cp -p "$lic" "$dir/z3.LICENSE" && break
+done
+msg "updated bundled z3 ${snap_ver:-(none)} -> $sys_ver from $sys${snap_ver:+ (previous kept as $snap.prev)}"

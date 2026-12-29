@@ -118,6 +118,7 @@
 #include "V3Udp.h"
 #include "V3Undriven.h"
 #include "V3Unknown.h"
+#include "V3FourState.h"
 #include "V3Unroll.h"
 #include "V3VariableOrder.h"
 #include "V3Waiver.h"
@@ -316,6 +317,10 @@ static void process() {
         if (!v3Global.opt.serializeOnly()) {
             // Lift expressions out of statements.
             V3LiftExpr::liftExprAll(v3Global.rootp());
+
+            // Four-state: give signals X masks and lower X semantics onto them (before
+            // V3Unknown removes the remaining X)
+            if (v3Global.opt.fourstate()) V3FourState::fourStateAll(v3Global.rootp());
 
             // Move assignments from X into MODULE temps.
             // (Before flattening, so each new X variable is shared between all scopes of that

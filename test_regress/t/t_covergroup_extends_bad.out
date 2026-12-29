@@ -1,0 +1,8 @@
+%Error: t/t_covergroup_extends_bad.v:11:3: 'covergroup extends' of 'cg_missing' needs a covergroup of that name in the base class (IEEE 1800-2023 19.4.1)
+   11 |   covergroup extends cg_missing;
+      |   ^~~~~~~~~~
+        ... See the manual at https://verilator.org/verilator_doc.html?v=latest for more assistance.
+%Error: t/t_covergroup_extends_bad.v:16:3: 'covergroup extends' of 'cg_missing' needs a covergroup of that name in the base class (IEEE 1800-2023 19.4.1)
+   16 |   covergroup extends cg_missing;
+      |   ^~~~~~~~~~
+%Error: Exiting due to
